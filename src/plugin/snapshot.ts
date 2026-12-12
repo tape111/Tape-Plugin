@@ -1,0 +1,30 @@
+import { isAgentId } from '../shared/agents';
+import { names, type Board, type Phase } from './board';
+
+export const idPattern = '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
+export const validId = (id:unknown):id is string => typeof id==='string' && new RegExp(idPattern).test(id);
+
+function num(n:number) {
+  if (!Number.isSafeInteger(n) || n<0 || n>8.64e15) throw Error('Invalid counter');
+  return n;
+}
+function one<T extends string>(s:T, items:string[]):T {
+  if(typeof s!=='string' || !items.includes(s)) throw Error('Invalid status');
+  return s;
+}
+// Whitelist every field on both sides of the UI bridge. Never pass file contents or model text through.
+export function snapshot(data:unknown):Board {
+  const b=data as Board;
+  if(!b || !validId(b.runId) || !Array.isArray(b.lanes) || !b.lanes.length || b.lanes.length>5) throw Error('Invalid tracks');
+  const mode=one(b.mode,['lead','discussion']);
+  const lanes=b.lanes.map(l=>{
+    if(!isAgentId(l.agent) || !Array.isArray(l.phases) || l.phases.length!==(mode==='lead'?1:2)) throw Error('Invalid lane');
+    return {agent:l.agent,phases:l.phases.map((p:Phase)=>({
+      status:one(p.status,Object.keys(names)),ms:num(p.ms),
+      evidence:p.evidence===undefined?undefined:one(p.evidence,['verified','reported','blocked','partial']),
+    }))};
+  });
+  return {runId:b.runId,mode,lanes,updated:num(b.updated),elapsed:num(b.elapsed),
+    end:one(b.end,['running','completed','partial','failed','canceled','timeout']),
+    proposals:num(b.proposals),conflicts:num(b.conflicts),rejected:num(b.rejected)};
+}

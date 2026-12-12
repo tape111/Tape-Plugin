@@ -3272,7 +3272,7 @@ export class EngineManager {
       const incomplete = assessment.outcome === 'blocked' || assessment.outcome === 'partial';
       return {
         status: status === 'completed' && incomplete ? 'failed' as const : status,
-        error: error ? redactText(error).slice(0, 1500) : assessment.reason, outcome: assessment.outcome,
+        error: error ? redactText(error).slice(0, 1500) : assessment.reason, outcome: assessment.outcome, failureKind,
         text: redactText(assessment.text).slice(0, 12000), truncated: assessment.text.length > 12000,
         evidence: workerEvidence(toolEvents), durationMs, usage,
       };

@@ -1,4 +1,4 @@
 interface:
   display_name: "Tape"
-  short_description: "Coordinate read-only reviews across coding engines"
-  default_prompt: "Use $tape-review to compare two independent reviews of this project."
+  short_description: "多引擎分工与两轮讨论，跟踪进度并由主代理审批"
+  default_prompt: "用 $tape:tape-review 选两位可用的助手，独立检查当前项目后互相审阅，展示轨道并汇总证据和分歧。只读，不改文件。"

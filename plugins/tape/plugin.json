@@ -1,6 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "tape",
-  "version": "0.1.0",
-  "description": "Read-only multi-engine reviews with the calling agent in charge of approvals and execution."
+  "version": "0.2.0",
+  "description": "Coordinate read-only reviews and two-round discussions. View live tracks and review changes in the host.",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true
+    }
+  }
 }

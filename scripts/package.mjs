@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, write
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { entry, bundle } from './build.mjs';
+import { entry, server, widget, buildPlugin } from './build.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -12,11 +12,11 @@ const stage = mkdtempSync(join(dist, 'stage-'));
 const dir = join(stage, 'contents');
 const file = 'Tape-Plugin-' + version + '.zip';
 
-await bundle('src/plugin/review.ts', entry);
+await buildPlugin();
 for (const path of [
   '.agents/plugins/marketplace.json', 'plugins/tape/plugin.json',
   'plugins/tape/skills/tape-review/SKILL.md', 'plugins/tape/skills/tape-review/agents/openai.yaml',
-  entry, 'README.md', 'README.en.md', 'LICENSE', 'NOTICE',
+  entry, server, widget, 'plugins/tape/mcp.json', 'README.md', 'README.en.md', 'LICENSE', 'NOTICE',
 ]) cpSync(join(root, path), join(dir, path));
 
 // Always archive a fresh directory so a repeated build cannot retain old files.

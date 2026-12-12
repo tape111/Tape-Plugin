@@ -2,7 +2,7 @@
 
 Ask your current Codex session to coordinate independent reviews or a two-round discussion. Workers read the project and return evidence. The host handles decisions, approvals, edits and verification.
 
-[Download v0.1.0 preview](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
+**0.2.0 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
 
 **No Tape account or desktop installation is required.** Existing client authorizations, provider permissions, quotas and fees apply. Access to this private repository and its downloads requires GitHub permission.
 
@@ -10,7 +10,7 @@ Ask your current Codex session to coordinate independent reviews or a two-round 
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. The preview was tested on Windows x64.
 
-Download `Tape-Plugin-0.1.0.zip` from the release, check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+Install directly from this revision, or use `Tape-Plugin-0.2.0.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path
@@ -22,11 +22,19 @@ If you used an earlier preview, first check the existing source with `codex plug
 
 **Lead** distributes 1–5 tasks with up to two concurrent requests per engine. Name an engine and model or let the host choose. A Codex host can also call a Codex worker.
 
-> Use $tape-review to investigate startup failures. Ask Codex to review entry points and OpenCode to inspect configuration. Report the evidence and wait before editing.
+> Use $tape:tape-review to investigate startup failures. Ask Codex to review entry points and OpenCode to inspect configuration. Report the evidence and wait before editing.
 
 **Discussion** starts with 2–5 reviewers. Successful reviewers see up to 1,800 characters of each successful first answer and can revise their conclusions. If fewer than two usable answers arrive, the second round is skipped.
 
-> Use $tape-review to have two available models evaluate the migration, then review each other's answers. Summarize agreement, differences and missing evidence.
+> Use $tape:tape-review to have two available models evaluate the migration, then review each other's answers. Summarize agreement, differences and missing evidence.
+
+## Preview, track and review changes
+
+Preview the same JSON with `--plan` before running it. This local check reports detected members, unavailable engines, excerpt sharing and the maximum number of worker invocations. Actual provider requests and charges can vary. A discussion needs two detected workers to start. The default time limit is 600 seconds. Set `timeoutSeconds` to an integer from 10 to 3600.
+
+With `--tracks`, pass the exact `runId` to the `tape_tracks` MCP tool. Compatible hosts can show a card with automatic refresh and an issues filter. For separate temporary directories, include the returned final `board` verbatim for a snapshot. Otherwise use a status table or the local HTML page. Track files contain status and counts only. Check `summary` and individual receipts for partial results and missing evidence.
+
+For change previews, set `proposalFiles` to 1–8 exact project-relative paths. This limits proposals, not file reads. The plugin checks source snippets, rejects ambiguous or out-of-scope edits, groups duplicates and flags conflicting alternatives for the same file. Only final-round suggestions are collected. The host must review `proposals`, recheck the file, handle permissions, apply appropriate edits and verify them. The plugin never applies a suggestion.
 
 ## Accounts, data and permissions
 
@@ -48,7 +56,7 @@ Read and write UTF-8 JSON. Use `mode` of `lead` or `discussion`. Each worker has
 
 ## Development
 
-The engine source is included. Rebuild after editing `src/plugin/review.ts` or its dependencies, and commit the generated script for direct installation.
+The engine source is included. Rebuild after editing `src/plugin` or its dependencies, and commit the generated scripts for direct installation.
 
 ~~~powershell
 npm.cmd ci --ignore-scripts

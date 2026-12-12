@@ -4,4 +4,7 @@ export { parseHostPlan, runHostPlan } from '../src/core/host-review';
 export { buildClaudeSpawnSpec } from '../src/core/adapters/claude-adapter';
 export { buildOpenCodeSpawnSpec, openCodeCatalog } from '../src/core/adapters/opencode-adapter';
 export { codexNativeTurn } from '../src/core/native-turn';
+export { collectProposals } from '../src/plugin/proposals';
+export { preflight, summarize } from '../src/plugin/report';
+export { trackView } from '../src/plugin/tracks';
 export { codexProfileOptions, engineProfilePath, engineRuntimeEnv, engineRuntimeHome } from '../src/core/engine-profile';

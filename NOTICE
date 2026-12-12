@@ -1,0 +1,9 @@
+Tape Plugin
+Copyright 2026 Tape contributors
+
+This project incorporates the plugin entry point and the required TypeScript
+engine modules from Tape v1.1.0 (commit e4ebfb3d41c8fc3766d7acaf102064df89ad8895).
+The independent package, build, documentation and tests were adapted for this
+distribution. Both projects are distributed under Apache License 2.0.
+The bundled JavaScript entry is generated from the source included here.
+Model clients and their respective credentials are not included.

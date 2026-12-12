@@ -1,0 +1,17 @@
+{
+  "name": "tape-local",
+  "plugins": [
+    {
+      "name": "tape",
+      "source": {
+        "source": "local",
+        "path": "./plugins/tape"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

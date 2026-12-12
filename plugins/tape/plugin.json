@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "tape",
+  "version": "0.1.0",
+  "description": "Read-only multi-engine reviews with the calling agent in charge of approvals and execution."
+}

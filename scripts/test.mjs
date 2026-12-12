@@ -1,0 +1,18 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { bundle } from './build.mjs';
+
+await bundle('test/exports.ts', 'build/test-core.mjs');
+const home = mkdtempSync(join(tmpdir(), 'tape-plugin-tests-'));
+try {
+  const result = spawnSync(process.execPath, ['--test', 'test/engine-connection.test.mjs', 'test/distribution.test.mjs'], {
+    cwd: resolve(import.meta.dirname, '..'), stdio: 'inherit',
+    env: { ...process.env, TAPE_USER_HOME: home },
+  });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
+} finally {
+  rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+}

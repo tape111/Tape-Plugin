@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tape"
+  short_description: "Coordinate read-only reviews across coding engines"
+  default_prompt: "Use $tape-review to compare two independent reviews of this project."

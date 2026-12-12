@@ -46,6 +46,28 @@ test('CLI preflight never prints the task or dispatches a worker',()=>{
   const out=JSON.parse(result.stdout);
   assert.ok(out.clientDetectionOnly && out.readOnly && !out.results);
 });
+test('a two-round brief scopes independent work before peer evidence and voting',async()=>{
+  const p=parseHostPlan({mode:'council',prompt:'核对账单。第二轮明确立场并对照其他人的意见。',workers:[{agent:'dsh'},{agent:'dsh'}]});
+  const calls=[];
+  const report=await runHostPlan(p,process.cwd(),async(_worker,msg,_targets,id)=>{
+    calls.push({id,msg});
+    return {status:'completed',text:id.startsWith('1.')?'Proof '+id:'[STANCE: approve] Checked both totals.',outcome:'verified'};
+  });
+  assert.equal(report.results.length,4);
+  for(const {id,msg} of calls){
+    if(id.startsWith('1.')){
+      assert.match(msg,/Council round 1 of 2/);
+      assert.match(msg,/absence now is expected/);
+      assert.doesNotMatch(msg,/Proof 1|\[STANCE:/);
+    }else{
+      assert.match(msg,/Council round 2 of 2/);
+      assert.match(msg,/Proof 1\.1/);
+      assert.match(msg,/Proof 1\.2/);
+      assert.match(msg,/\[STANCE: approve\]/);
+    }
+  }
+});
+
 test('only complete replies can enter round two. A failed worker does not discard other results',async()=>{
   const p=parseHostPlan({...plan,mode:'discussion',workers:[...plan.workers,{agent:'dsh'}]});
   const calls=[];

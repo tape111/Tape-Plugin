@@ -1,6 +1,6 @@
 {
   "name": "tape-plugin",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Read-only multi-engine reviews and two-round discussions for Codex and other hosts.",
   "license": "Apache-2.0",

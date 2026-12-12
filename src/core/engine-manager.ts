@@ -3278,8 +3278,8 @@ export class EngineManager {
       prompt: ['Read-only review for a host agent. Never delegate. Report findings and missing permissions to the host.',
         prompt, workerOutcomeHint,
         ...(agent==='anti'||agent==='dsh' ? [
-          'Prefer workspace_action for directory listings and existence checks, and native file reads for source text. Do not request elevated shell permissions.',
-          'After the last tool result, give a self-contained final answer in the language of the task, including concrete results and any limits. Do not end on a progress announcement.',
+          'Read known files directly using native file reads. Use workspace_action for directory listings or existence checks only as needed or explicitly requested. Do not request elevated shell permissions.',
+          'After the last tool result, give the final answer for this assignment only, in the requested language, format and length. Include concrete results and actual blockers. Omit routine permission and tool narration. Do not end on a progress announcement.',
         ] : [])].join('\n\n'),
       engineSessionId: null, workspaceReads: true, readSignal: signal, transient: true, model, hostRequests:requests,hostReview:true,
       antiEffort:agent==='anti'?effort:undefined,

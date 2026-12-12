@@ -2,7 +2,7 @@
 
 Ask your current Codex session to coordinate independent reviews or a two-round discussion. Workers read the project and return evidence. The host handles decisions, approvals, edits and verification.
 
-**0.5.1 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
+**0.5.2 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
 
 **No Tape account or desktop installation is required.** Existing client authorizations, provider permissions, quotas and fees apply. Access to this private repository and its downloads requires GitHub permission.
 
@@ -10,7 +10,7 @@ Ask your current Codex session to coordinate independent reviews or a two-round 
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. The preview was tested on Windows x64.
 
-Install directly from this revision, or use `Tape-Plugin-0.5.1.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+Install directly from this revision, or use `Tape-Plugin-0.5.2.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path

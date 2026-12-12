@@ -2,7 +2,7 @@
 
 让当前的 Codex 会话邀请其他编程助手分工检查，或让它们读完彼此的意见再讨论一轮。**主代理负责汇总、审批与执行，子任务只读。**
 
-**0.5.1 本地开发版** · [已发布的 v0.1.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [English](README.en.md) · [Apache-2.0](LICENSE)
+**0.5.2 本地开发版** · [已发布的 v0.1.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [English](README.en.md) · [Apache-2.0](LICENSE)
 
 **独立运行，无需安装 Tape 桌面版，也无需注册或登录 Tape。** 插件沿用本机引擎已有的授权。在线模型仍受服务商的权限、用量和计费规则约束。访问私有仓库及下载附件需要相应的 GitHub 权限。
 
@@ -10,7 +10,7 @@
 
 准备 Node.js 22.13 或更高版本、支持 `codex plugin` 的 Codex CLI，以及至少一个可用的编程客户端。当前验证平台为 Windows x64。
 
-1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.5.1.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。历史发行版 0.1.0 不包含内嵌轨道和建议预览。
+1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.5.2.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。历史发行版 0.1.0 不包含内嵌轨道和建议预览。
 2. 在含 `.agents` 和 `plugins` 的解压目录打开 PowerShell，执行以下命令。已克隆本仓库的用户可在仓库根目录执行相同命令。两个入口都已包含可运行脚本。
 
 ~~~powershell

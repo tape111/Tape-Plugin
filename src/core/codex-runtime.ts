@@ -11,7 +11,9 @@ export function codexRuntimeOptions(config: Pick<CodexEngineConfig,'connectionMo
   const logs = join(storage, 'logs');
   mkdirSync(logs, { recursive: true });
   return [
-    '-c', 'sqlite_home=' + JSON.stringify(storage),
+    // Keep the CLI's own index in place. Pointing sqlite_home at an empty
+    // directory makes Codex backfill the user's existing threads into Tape.
+    // Ephemeral thread/start + the checked reply are the persistence boundary.
     '-c', 'log_dir=' + JSON.stringify(logs),
     '-c', 'memories.generate_memories=false',
     '-c', 'memories.use_memories=false',

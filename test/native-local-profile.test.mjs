@@ -5,13 +5,26 @@ import { syncBuiltinESMExports } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { buildAntiAcpArgs, buildClaudeSpawnSpec, buildDshNativeSpawnSpec, buildOpenCodeSpawnSpec, engineProfilePath } from '../build/test-core.mjs';
+import { codexRuntimeOptions, buildAntiAcpArgs, buildClaudeSpawnSpec, buildDshNativeSpawnSpec, buildOpenCodeSpawnSpec, engineProfilePath } from '../build/test-core.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'tape-native-state-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { root, data: join(root, 'tape data') };
 }
+
+test('Codex keeps the existing index to avoid backfilling unrelated chats, disables memories and history', t => {
+  const { data } = fixture(t);
+  const args = codexRuntimeOptions({ connectionMode: 'local' }, data);
+  assert.ok(!args.some(value => /^sqlite_home\s*=/.test(value)));
+  for (const setting of ['memories.generate_memories=false', 'memories.use_memories=false', 'history.persistence="none"']) {
+    assert.ok(args.includes(setting));
+  }
+  const logs = JSON.parse(args.find(s => s.startsWith('log_dir=')).slice('log_dir='.length));
+  assert.equal(logs, join(engineProfilePath(data,'codex'),'local-runtime','logs'));
+  assert.ok(existsSync(logs));
+  assert.deepEqual(codexRuntimeOptions({ connectionMode:'isolated' },data), ['-c','cli_auth_credentials_store="file"']);
+});
 
 const freshId = 'ses_d9433213cffekPRlrj7UypL33M';
 async function runAcp(t, options = {}) {

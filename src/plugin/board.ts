@@ -40,7 +40,7 @@ time,.num,.k{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:ta
 @media(max-width:480px){main{padding:12px}.grid{gap:6px;grid-template-columns:minmax(86px,1.25fr) repeat(var(--rounds),minmax(68px,1fr))}.sheet .grid{padding:10px 8px}.row{font-size:12px;display:block}.num{display:block}.chip{font-size:12px}}
 `;
 
-const seconds = (ms: number) => ms < 60000 ? (ms/1000).toFixed(1)+'s' : Math.floor(ms/60000)+'m '+Math.floor(ms/1000%60)+'s';
+export const seconds = (ms: number) => ms < 60000 ? (ms/1000).toFixed(1)+'s' : Math.floor(ms/60000)+'m '+Math.floor(ms/1000%60)+'s';
 export function render(b: Board) {
   const next = b.mode === 'discussion';
   const all = b.lanes.flatMap(l => l.phases);

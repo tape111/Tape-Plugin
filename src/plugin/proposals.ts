@@ -18,10 +18,10 @@ export function proposalPaths(value: unknown): string[] | undefined {
 
 export function proposalHint(files: string[]) {
   return [
-    'If a change is warranted, explain the finding and verification steps. Append ONE fenced tape-suggestion JSON array.',
+    'If a change is warranted, explain the finding and verification steps. Then append exactly one JSON array in a block starting with ```tape-suggestion and ending with ``` on its own line.',
     'Only the following project-relative paths are in scope: ' + JSON.stringify(files),
     'Use one exact, unique, nonempty before snippet per existing file. Use null only for a new file.',
-    'Example JSON shape: [{"path":"demo.ts","before":"return 0;","after":"return 1;"}].',
+    'Each entry has exactly three keys: path, before and after. Use the real path and exact content, never a placeholder.',
     'No commands, no edits on disk. Only the host can approve, apply and verify. Omit the block when no change is needed.',
   ].join('\n');
 }
@@ -31,20 +31,42 @@ type Proposal = {
   state: 'review' | 'conflict';
 };
 
+// Treat a generic JSON block as a candidate only when it looks like an edit.
+// No attempt to repair JSON or infer paths, commands or permission from prose.
+function candidate(text: string) {
+  const fences = [...text.matchAll(/^[ \t]*```([^`\r\n]*)\r?$/gm)];
+  const starts = fences.filter(m => /^(tape-suggestion|json)$/i.test(m[1].trim()));
+  if (!starts.length) return;
+  if (!starts.some(m => m[1].trim().toLowerCase() === 'tape-suggestion') &&
+      !/"(?:before|after)"\s*:/.test(text)) return;
+  if (starts.length !== 1 || fences.length !== 2 || starts[0] !== fences[0] || fences[1][1].trim()) {
+    throw Error('Expected one complete suggestion block. Check the original reply.');
+  }
+  const [open, close] = fences;
+  const body = text.slice(open.index! + open[0].length, close.index).trim();
+  const explanation = [text.slice(0, open.index).trimEnd(), text.slice(close.index! + close[0].length).trimStart()]
+    .filter(Boolean).join('\n\n');
+  return { body, explanation, generic: open[1].trim().toLowerCase() === 'json' };
+}
+
+export function peerExcerpt(text: string) {
+  // Never forward edits or ambiguous fences to another provider.
+  return text.split(/^[ \t]*```(?:tape-suggestion|json)\b/im, 1)[0].slice(0, 1800);
+}
+
 export function collectProposals(plan: Plan, results: ReviewResult[], cwd: string, dataDir: string) {
   const changes: Proposal[] = [];
+  const jsonSources: string[] = [];
   const rejected: Array<{source: string; reason: string}> = [];
   const files = plan.proposalFiles;
   if (!files) return;
   for (const row of results) {
     if (row.status !== 'completed' || !row.text || (plan.mode === 'discussion' && row.round !== 2)) continue;
-    const pieces = row.text.split(/(?:^|\n)[ \t]*```tape-suggestion\b/i);
-    if (pieces.length === 1) continue;
-    row.text = pieces[0].trimEnd();
     try {
-      const block = pieces[1].match(/^[ \t]*\r?\n([\s\S]+?)\r?\n```\s*$/);
-      if (pieces.length !== 2 || row.truncated || !block || /REDACTED|\*\*\*/.test(block[1])) throw Error();
-      const edits: unknown = JSON.parse(block[1]);
+      const block = candidate(row.text);
+      if (!block) continue;
+      if (row.truncated || /REDACTED|\*\*\*/.test(block.body)) throw Error();
+      const edits: unknown = JSON.parse(block.body);
       if (!Array.isArray(edits) || !edits.length || edits.length > files.length) throw Error();
       for (const e of edits) {
         if (!e || Object.keys(e).sort().join(',') !== 'after,before,path' || !files.includes(e.path) ||
@@ -54,6 +76,8 @@ export function collectProposals(plan: Plan, results: ReviewResult[], cwd: strin
       // Use Tape's existing bounded, link-safe reader. No apply or command path is exposed.
       const batch = prepareWorkspaceEdits(cwd, dataDir, edits, files);
       if (batch.files.some(f => !f.next.trim())) throw Error();
+      row.text = block.explanation;
+      if (block.generic) jsonSources.push(row.id);
       for (const { change } of batch.files) {
         const same = changes.filter(c => workspacePathKey(c.path) === workspacePathKey(change.path));
         const match = same.find(c => c.before === change.before && c.after === change.after && c.baseHash === change.baseHash);
@@ -65,5 +89,5 @@ export function collectProposals(plan: Plan, results: ReviewResult[], cwd: strin
       rejected.push({source:row.id,reason:'Invalid, out of scope, redacted, stale or ambiguous. Recheck the original file.'});
     }
   }
-  return { applied: false, changes, rejected };
+  return { applied: false, changes, rejected, jsonSources };
 }

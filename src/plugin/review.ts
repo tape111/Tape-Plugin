@@ -59,7 +59,7 @@ async function main() {
     if (option === '--tracks') {
       try {
         view = trackView(plan);
-        console.error('Tape run: '+view.runId+'\nTracks: '+view.path);
+        console.error('Tape run: '+view.runId+'\nTracks: '+view.path+'\nSidebar: '+view.sidebar);
       } catch { console.error('Unable to create tracks. Review continues.'); }
     }
     timer=setTimeout(()=>{timedOut=true;controller.abort();}, preview.timeoutSeconds*1000);
@@ -69,10 +69,9 @@ async function main() {
     }, controller.signal, view?.update);
     const summary = summarize(plan, report.results, timedOut?'timeout':controller.signal.aborted?'canceled':undefined);
     const proposals = collectProposals(plan,report.results,cwd,dataDir);
-    const board = view?.finish(summary.status,report.results,proposals?.changes.length,
-      proposals?.changes.filter(c=>c.state==='conflict').length,proposals?.rejected.length);
+    const board = view?.finish(summary.status, report.results, proposals);
     finished=true;
-    return { ...report, status:summary.status, summary, proposals, tracks:view?.path, runId:view?.runId, board };
+    return { ...report, status:summary.status, summary, proposals, tracks:view?.path, sidebar:view?.sidebar, runId:view?.runId, board };
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);

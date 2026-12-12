@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { render, styles, type Board, type Phase } from './board';
+import { sidebarPage } from './sidebar';
+import type { collectProposals } from './proposals';
 import type { Plan, ReviewResult } from '../core/host-review';
 import type { ScheduledTaskStateUpdate } from '../core/parallel-scheduler';
 
@@ -11,6 +14,8 @@ export function trackView(plan: Plan) {
   const dir = join(tmpdir(), 'tape-tracks-'+runId);
   mkdirSync(dir, { mode:0o700 });
   const path = join(dir, 'tracks.html');
+  const sidebar = pathToFileURL(join(dir, 'sidebar.html')).href;
+  let proposals: ReturnType<typeof collectProposals>;
   const start = Date.now();
   const started = new Map<Phase,number>();
   const board:Board = { runId, mode: plan.mode, updated:start, elapsed:0, end:'running',
@@ -33,6 +38,7 @@ export function trackView(plan: Plan) {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
       ${board.end==='running'?'<meta http-equiv="refresh" content="2">':''}<title>Tape · 协作轨道</title>
       <style>${styles}main{margin-top:5vh}</style><main>${render(board)}</main></html>`);
+      save('sidebar.html', sidebarPage(board, proposals));
     } catch { if (!warning) console.error('Track output unavailable. Review continues.'); warning=true; }
   }
   paint();
@@ -40,7 +46,7 @@ export function trackView(plan: Plan) {
   ticker.unref();
   const get=(id:string)=>{const [round,index]=id.split('.').map(Number);return board.lanes[index-1]?.phases[round-1];};
   return {
-    path, runId,
+    path, runId, sidebar,
     update(event:ScheduledTaskStateUpdate) {
       const phase=get(event.taskId);
       if(!phase)return;
@@ -49,9 +55,13 @@ export function trackView(plan: Plan) {
       else if(started.has(phase)){phase.ms=Date.now()-started.get(phase)!;started.delete(phase);}
       paint();
     },
-    finish(end:Exclude<Board['end'],'running'>, results:ReviewResult[], proposals=0, conflicts=0, rejected=0) {
+    finish(end:Exclude<Board['end'],'running'>, results:ReviewResult[], review?: ReturnType<typeof collectProposals>) {
       clearInterval(ticker);
-      board.end=end;board.proposals=proposals;board.conflicts=conflicts;board.rejected=rejected;
+      proposals=review;
+      board.end=end;
+      board.proposals=review?.changes.length ?? 0;
+      board.conflicts=review?.changes.filter(c=>c.state==='conflict').length ?? 0;
+      board.rejected=review?.rejected.length ?? 0;
       for(const r of results){
         const phase=get(r.id);
         if(phase){phase.status=r.status;phase.evidence=r.outcome;phase.ms=r.durationMs??phase.ms;}

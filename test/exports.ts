@@ -7,4 +7,5 @@ export { codexNativeTurn } from '../src/core/native-turn';
 export { collectProposals } from '../src/plugin/proposals';
 export { preflight, summarize } from '../src/plugin/report';
 export { trackView } from '../src/plugin/tracks';
+export { sidebarPage } from '../src/plugin/sidebar';
 export { codexProfileOptions, engineProfilePath, engineRuntimeEnv, engineRuntimeHome } from '../src/core/engine-profile';

@@ -130,7 +130,8 @@ test('track status has no task text, model identifier, raw errors or proposal sn
   view.update({taskId:'1.1',status:'running',error:'PRIVATE-ERROR'});
   const live=readFileSync(view.path,'utf8');
   assert.match(live,/http-equiv="refresh"/);
-  const b=view.finish('partial',[{...suggest('1.1','PRIVATE-CODE'),outcome:'verified'},{id:'1.2',status:'failed'}],2,2,0);
+  const b=view.finish('partial',[{...suggest('1.1','PRIVATE-CODE'),outcome:'verified'},{id:'1.2',status:'failed'}],
+    {changes:[{state:'conflict',sources:['2.1']},{state:'conflict',sources:['2.1']}],rejected:[]});
   assert.equal(b.lanes[0].phases[1].status,'skipped');
   const html=readFileSync(view.path,'utf8');
   assert.doesNotMatch(html,/PRIVATE-|http-equiv="refresh"/);assert.match(html,/冲突/);
@@ -155,4 +156,63 @@ test('tracks service denies arbitrary paths, rejects invalid enums, limits fallb
   assert.equal(msgs[3].result.structuredContent.offline,true);
   assert.doesNotMatch(JSON.stringify(msgs),/PRIVATE/);
   assert.ok(msgs[4].error);
+});
+
+test('JSON proposals with a trailing verification note reach the host without granting write access',t=>{
+  const {cwd,data}=fixture(t);
+  const p={...plan,workers:[{agent:'dsh'},{agent:'anti'}],proposalFiles:['ds.txt','anti.txt']};
+  const rows=['ds','anti'].map((id,i)=>({...suggest('1.'+(i+1),'PRIVATE_'+id,id+'.txt',null),
+    agent:p.workers[i].agent,text:'请主代理确认。\r\n\r\n```json\r\n'+
+      JSON.stringify([{path:id+'.txt',before:null,after:'PRIVATE_'+id}],null,2)+'\r\n```'+(i?'':'\r\n\r\n请核对字节。')}));
+  const view=viewFor(t,p);
+  const url=new URL(view.sidebar);
+  assert.equal(url.protocol,'file:');
+  assert.match(url.pathname,new RegExp('/tape-tracks-'+view.runId+'/sidebar.html$'));
+  assert.match(readFileSync(url,'utf8'),/http-equiv="refresh"/);
+  const r=collectProposals(p,rows,cwd,data);
+  assert.deepEqual(r.changes.map(c=>c.path),p.proposalFiles);
+  assert.deepEqual(r.jsonSources,['1.1','1.2']);
+  assert.equal(r.rejected.length,0);
+  assert.equal(r.applied,false);
+  assert.equal(rows[0].text,'请主代理确认。\n\n请核对字节。');
+  const board=view.finish('completed',rows,r);
+  const html=readFileSync(url,'utf8');
+  assert.equal(board.proposals,2);
+  assert.match(html,/2 项建议待主代理审阅/);
+  assert.equal(html.match(/1 项建议/g)?.length,2);
+  assert.doesNotMatch(html,/PRIVATE_|ds\.txt|anti\.txt|确认|核对字节|http-equiv="refresh"|<script/);
+  for(const path of p.proposalFiles)assert.ok(!existsSync(join(cwd,path)));
+});
+
+test('generic JSON does not relax scope, structure, truncation, original text or ambiguity checks',t=>{
+  const {cwd,data}=fixture(t);
+  const p={...plan,proposalFiles:['a.ts']};
+  const row=suggest('1.1','foo = 2');
+  const text=row.text.replace('tape-suggestion','json');
+  for(const example of [
+    text+'\n'+text,text+'\n'+row.text,text.slice(0,-3),text.replace('foo = 2','REDACTED'),
+    text.replace('"path":','"command":"unexpected","path":'),text.replace('a.ts','../a.ts'),
+    text.replace('a.ts','other.ts'),text.replace('foo = 1','not here'),text.replace('[{','[{!'),
+  ]){
+    const r=collectProposals(p,[{...row,text:example}],cwd,data);
+    assert.equal(r.rejected.length,1);assert.equal(r.changes.length,0);
+  }
+  assert.equal(collectProposals(p,[{...row,text,truncated:true}],cwd,data).changes.length,0);
+  assert.equal(collectProposals(plan,[{...row,text}],cwd,data),undefined);
+  const unrelated=collectProposals(p,[{...row,text:'```json\n[{"answer":"ok"}]\n```'}],cwd,data);
+  assert.deepEqual(unrelated.changes,[]);assert.deepEqual(unrelated.rejected,[]);
+  const alongside=collectProposals(p,[{...row,text:row.text+'\nVerify the change.'},{...row,id:'1.2',text}],cwd,data);
+  assert.deepEqual(alongside.changes.map(c=>c.sources),[['1.1','1.2']]);
+  assert.equal(readFileSync(join(cwd,'a.ts'),'utf8'),'const foo = 1;\r\nconst bar = 2;\r\n');
+});
+
+test('peer discussion keeps fallback edit blocks out of shared excerpts',async()=>{
+  const p={...plan,mode:'discussion'};
+  const calls=[];
+  await runHostPlan(p,process.cwd(),async(_,text)=>{
+    calls.push(text);
+    return {status:'completed',text:'Useful evidence\n```JSON\n[{"after":"PRIVATE-EDIT"}]\n```\nFooter.'};
+  });
+  assert.equal(calls.length,4);
+  assert.ok(calls.slice(2).every(text=>text.includes('Useful evidence')&&!text.includes('PRIVATE-EDIT')));
 });

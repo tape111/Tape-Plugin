@@ -69,6 +69,18 @@ export function parseHostPlan(value: unknown): Plan {
   }) };
 }
 
+function explicitCouncilVote(text:string) {
+  if ((text.match(/\[\s*stance\s*[:：]/gi) ?? []).length !== 1) return false;
+  if (/^\s*\[\s*stance\s*[:：]/i.test(text)) return true;
+  // DSH sometimes puts its explicit vote in a closing paragraph, followed
+  // by a protocol note. Only accept an unquoted standalone closing tag.
+  const body = text.trimEnd().replace(/\r?\nTAPE_OUTCOME\b[^\r\n]*$/, '').trimEnd();
+  const match = /\r?\n[ \t]*\r?\n {0,3}\[\s*stance\s*[:：]\s*(?:approve|amend|object)\s*\]$/i.exec(body);
+  if (!match) return false;
+  const before = body.slice(0, match.index).trimEnd();
+  return !!before && !/[:：]$/.test(before) && !/^(?: {0,3})(?:`{3,}|~{3,})/m.test(before);
+}
+
 /** The calling host is the lead and synthesizes the response, so no extra chair call is made. */
 export async function runHostPlan(plan: Plan, cwd: string,
   review: (worker: Worker, prompt: string, targets?:string[], id?:string) => Promise<Receipt>,
@@ -119,7 +131,7 @@ export async function runHostPlan(plan: Plan, cwd: string,
       // A leading vote must not hide an empty answer, a progress notice or a provider banner.
       // Do not turn an example in a quoted excerpt or code block into the reviewer's vote.
       let stance:ReviewResult['stance'];
-      if (number===2 && result.status==='completed' && result.text && /^\s*\[\s*stance\s*[:：]/i.test(result.text)) {
+      if (number===2 && result.status==='completed' && result.text && explicitCouncilVote(result.text)) {
         const vote=parseCouncilStance(result.text);
         if(vote.stance!=='propose' && vote.cleanText!==result.text.trim()) {
           stance=vote.stance;

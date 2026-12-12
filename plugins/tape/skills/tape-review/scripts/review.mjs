@@ -24516,6 +24516,15 @@ function parseHostPlan(value) {
     };
   }) };
 }
+function explicitCouncilVote(text) {
+  if ((text.match(/\[\s*stance\s*[:：]/gi) ?? []).length !== 1) return false;
+  if (/^\s*\[\s*stance\s*[:：]/i.test(text)) return true;
+  const body = text.trimEnd().replace(/\r?\nTAPE_OUTCOME\b[^\r\n]*$/, "").trimEnd();
+  const match = /\r?\n[ \t]*\r?\n {0,3}\[\s*stance\s*[:：]\s*(?:approve|amend|object)\s*\]$/i.exec(body);
+  if (!match) return false;
+  const before = body.slice(0, match.index).trimEnd();
+  return !!before && !/[:：]$/.test(before) && !/^(?: {0,3})(?:`{3,}|~{3,})/m.test(before);
+}
 async function runHostPlan(plan, cwd, review, signal, update, onReceipt) {
   const results = [];
   const upstream = /* @__PURE__ */ new Map();
@@ -24570,7 +24579,7 @@ async function runHostPlan(plan, cwd, review, signal, update, onReceipt) {
       const result = { ...await review(worker, prompt, targets, task.id) };
       if (signal?.aborted) return { status: "canceled", error: result.error || "Stopped by host", result: { ...result, status: "canceled" } };
       let stance;
-      if (number === 2 && result.status === "completed" && result.text && /^\s*\[\s*stance\s*[:：]/i.test(result.text)) {
+      if (number === 2 && result.status === "completed" && result.text && explicitCouncilVote(result.text)) {
         const vote = parseCouncilStance(result.text);
         if (vote.stance !== "propose" && vote.cleanText !== result.text.trim()) {
           stance = vote.stance;

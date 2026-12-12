@@ -260,6 +260,24 @@ test('actual Anti quota banner never counts as a success or joins the next Counc
     assert.ok(r.skipped);
   }
 });
+test('DSH closing votes are counted only as distinct final paragraphs, never examples or duplicates', async()=>{
+  const p=parseHostPlan({...plan,mode:'council',workers:[{agent:'dsh'},{agent:'dsh'}]});
+  for(const [answer,stance] of [
+    ['两份账目一致。\n\n[STANCE: approve]','approve'],
+    ['金额需调整。\r\n\r\n[STANCE: amend]\r\n\r\nTAPE_OUTCOME 无需标注。','amend'],
+    ['Example:\n\n[STANCE: approve]',undefined],
+    ['Quoted\n\n> [STANCE: approve]',undefined],
+    ['Code\n~~~\n\n[STANCE: approve]',undefined],
+    ['[STANCE: approve] Done.\n\n[STANCE: object]',undefined],
+    ['Done.\n\n[STANCE: object]\nMore evidence.',undefined],
+  ]){
+    const r=await runHostPlan(p,process.cwd(),async(_w,_msg,_targets,id)=>({status:'completed',
+      text:id.startsWith('1.')?'Read receipts':answer}));
+    assert.equal(r.results[2].stance,stance);
+    if(stance)assert.doesNotMatch(r.results[2].text,/\[STANCE/);
+  }
+});
+
 test('Council votes use the explicit stance and never infer approval from a missing tag',async t=>{
   const p=parseHostPlan({...plan,mode:'council'});
   const r=await runHostPlan(p,process.cwd(),async({agent},prompt)=>({status:'completed',

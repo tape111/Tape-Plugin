@@ -1,17 +1,22 @@
-# Tape Plugin
+<p align="center"><img src="assets/tape-plugin.svg" width="100%" alt="Tape Plugin · Lead, Council, Meeting"></p>
 
-让当前的 Codex 会话邀请其他编程助手分工检查，或让它们读完彼此的意见再讨论一轮。**主代理负责汇总、审批与执行，子任务只读。**
+<p align="center"><strong>留在当前 Codex 对话里，请其他编程助手一起看项目。</strong><br>成员只读检查，主代理负责审批、改动和验证。</p>
 
-**0.5.2 本地开发版** · [已发布的 v0.1.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [English](README.en.md) · [Apache-2.0](LICENSE)
+<p align="center"><a href="https://github.com/tape111/Tape-Plugin/releases/download/v0.6.0/Tape-Plugin-0.6.0.zip"><strong>下载 v0.6.0 · ZIP</strong></a> &nbsp;·&nbsp; <a href="docs/guide.md">使用手册</a> &nbsp;·&nbsp; <a href="https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.0">校验值</a> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
 
-**独立运行，无需安装 Tape 桌面版，也无需注册或登录 Tape。** 插件沿用本机引擎已有的授权。在线模型仍受服务商的权限、用量和计费规则约束。访问私有仓库及下载附件需要相应的 GitHub 权限。
+> **需要独立的协作工作区？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供项目历史、直聊、完整会议和可视化工作台。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md) · 需仓库访问权限。
 
-## 在 Codex 中安装
+## 在 Codex 里试一句
 
-准备 Node.js 22.13 或更高版本、支持 `codex plugin` 的 Codex CLI，以及至少一个可用的编程客户端。当前验证平台为 Windows x64。
+| 模式 | 可以这样说 |
+| --- | --- |
+| Lead · 分工 | 用 Tape 让 DeepSeek 查启动入口，Codex 查配置，按文件列出证据。 |
+| Council · 议会 | 用 Tape 找两位成员独立评估迁移方案，再互相质询。把还有分歧的地方列出来。 |
+| Meeting · 接力会议 | 用 Tape 开会，打开本次轨道。先让 DeepSeek 找失败案例，再让 Codex 据此设计测试，最后给我纪要。 |
 
-1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.5.2.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。历史发行版 0.1.0 不包含内嵌轨道和建议预览。
-2. 在含 `.agents` 和 `plugins` 的解压目录打开 PowerShell，执行以下命令。已克隆本仓库的用户可在仓库根目录执行相同命令。两个入口都已包含可运行脚本。
+## 在 Windows 上安装
+
+**无需安装桌面版，也无需注册或登录 Tape。** 准备 Node.js 22.13+、支持插件的 Codex CLI 和至少一个已授权的本机引擎。下载私有发行包，核对 SHA-256，完整解压到固定位置。在包含 `.agents` 和 `plugins` 的目录打开 PowerShell。
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path
@@ -19,82 +24,6 @@ codex plugin add tape@tape-local
 codex plugin list --marketplace tape-local --json
 ~~~
 
-3. 新开一个 Codex 对话，输入下面任意一句。保留插件所在目录。如果已经安装过本地预览版，先核对 `codex plugin marketplace list` 中的 `tape-local` 来源，避免加载旧路径。
+新开 Codex 对话，输入 `$tape:tape-review` 和任务。可以点名成员，也可以让主代理选择。轨道跟随本次任务。面板没展开、需要合并审批或想接其他宿主时，请看[使用手册](docs/guide.md)。
 
-### Lead · 分工检查
-
-> 用 $tape:tape-review 检查这个项目的启动失败问题。让 Codex 看入口，让 OpenCode 看配置，先只读检查。你汇总证据，等我确认后再改。
-
-主代理可以自己选人，也可以按你点名的引擎和模型分工。支持 1–5 个任务，同一引擎最多两个并发。主代理本身使用 Codex 时，仍可派 Codex 子任务。默认互相独立。需要后一个成员依据前一个成员的结果工作时，给后者加 `dependsOn: [1]`。编号从 1 开始，只能引用排在前面的成员。前置任务失败会跳过依赖项，成功时只传递有限摘录。
-
-### Council · 两轮议会
-
-> 用 $tape:tape-review 请两个可用的模型独立评估这次数据库迁移，再互相审阅。把共识、分歧和缺少的证据列给我。
-
-`council` 与原有的 `discussion` 均可用，支持 2–5 名成员。第二轮只邀请首轮成功且有回复的成员，每份回复最多分享前 1,800 个字符。成功成员不足两名时，结果会说明跳过原因。第二轮只统计明确的赞成、修订和反对，未表态不计票。立场与执行权限分开。主代理直接汇总，无需配置另一个主持人。
-
-### 让主代理交付小项目
-
-> 用 $tape:tape-review 请 DeepSeek 做色卡的 PNG 导出，你接入页面并验证 1 到 8 色的边距。只允许改 app.js 和 postcard.js，展示轨道。
-
-DeepSeek Harness 未指定模型时选用 `deepseek-flash`，Flash 默认低强度。可以显式指定 `model` 和 `effort`（`low` 或 `high`）。主代理先核对任务和现有文件，安排子任务，再负责集成和验证。模型超时后，已通过工具提交的草稿保留在 `proposals.held`，单独标为暂存。
-
-### 先预检，再决定是否调用
-
-> 用 $tape:tape-review 先预检 Codex 和 OpenCode 能不能参加讨论，告诉我最多派几次任务，不要调用模型。
-
-预检会报告可见客户端、缺席成员、是否共享摘录和预计最多派发的任务数。两人讨论最多派发四次，服务商内部的单次请求次数和费用可能更多。可用成员不足两名时不发起讨论。运行超时默认 600 秒，已有结果可单独查看。汇总区分实际读取回执、成员自述、失败和跳过，读取回执本身不能证明结论正确。
-
-### 看轨道，交给主代理改
-
-> 用 $tape:tape-review 分工排查启动问题。只针对 src/main.ts 提出修改，展示轨道和冲突，先别写文件。
-
-- **面板**　单人和多人任务都可使用 Codex 的对话面板。预检返回 `ticket` 后，主代理先用它调用 `tape_panel`，再带相同编号派发一次。支持该入口的宿主可以先显示等待状态。全局入口 `tape_open` 可查看本机临时目录中最近的 12 次运行。显示位置和自动展开由宿主决定。
-- **布局**　Lead 显示主轨、子轨与依赖，Council 可切换独立提案和交叉质询，展开结果对照。支持单轨、上下、左右和多格布局，可聚焦成员、只看异常。Lead 可按文件定位差异和来源，Council 可逐轮对照、选取并复制答复片段。复制和切换视图不调用模型。用量和实际读取以回执为准。
-- **备用入口**　需要内嵌时调用 `tape_tracks`。面板不可用时可将本轮 `sidebar.html` 打开在右侧浏览器。两者与主面板共用同一套 Tape 组件。不同临时目录可传回最终 `board` 快照。无脚本环境可查看 `tracks.html`。
-- **文件改动**　主代理用 `proposalFiles` 限定 1–8 个项目相对路径。给每个成员再列一个子集可缩小范围，填 `[]` 禁用该成员的提议工具，省略则继承全局列表。这只限定建议目标。子任务优先调用只读工具提交改动，插件核对原文，合并重复项，标明冲突。议会只接收末轮建议。旧版结构化文本仅作兼容，工具拒绝后不会再从正文取同一批建议。
-- **授权**　已明确允许的常规任务由主代理直接核对、执行和验证。需要决定时，主代理先检查差异，再将本轮 `confirmation.handle` 交给 `tape_confirm`。支持 MCP 表单的宿主可一次选择全部、部分或拒绝。句柄 15 分钟有效，限一次，等待选择最多 120 秒。取消、超时和拒绝均不产生授权。插件不会写项目文件。宿主的沙盒授权独立生效。本机 Codex 在 `on-request` 下能转交表单，在 `never` 下可能直接返回取消。未收到明确选择时保持待处理。
-- **验收**　主代理完成验证后，可向 `node $entry --record <runId>` 发送 `{"summary":"实际完成的修改","checks":"检查结果与限制"}`，将本轮结论写入详细轨道一次。回执内容由主代理提供。刷新面板查看。
-
-## 账号与数据
-
-- **登录**　复用 Codex CLI、Antigravity、DeepSeek Harness、OpenCode 或 Claude Code 在本机的授权及配置。检测到客户端只代表程序可见，模型是否可用还取决于提供商和账户。
-- **数据**　Codex 子任务使用临时线程并关闭原生记忆，宿主对话仍按宿主设置保存。默认 DSH 另存历史，Anti 使用独立目录并尝试复用系统凭据，Claude 请求关闭会话保存与自动记忆。OpenCode 沿用原数据库，结束时只删除本轮新会话，异常中断可能残留。自定义配置、缓存、插件和额度仍可能共用。任务内容可能发往各自的服务商。议会和带依赖的分工还会共享答复摘录，请先确认项目允许跨服务商处理。切勿在任务中提供密钥。
-- **执行**　插件仅接受审阅任务。子任务返回建议、证据或受阻原因。主代理决定是否请求权限、执行修改并验证结果。插件不会代为点击授权，也不会自动改用别的引擎。
-- **额度与回执**　Anti 可传入准确模型 ID 和 `effort: "low"`，可用值以本机模型目录为准。遇到额度不足或强度不支持，查看回执后再决定是否换模型。工具未完成、只返回开场白等情况应先核实，不能据此交付。
-- **轨道与隐私**　`--workbench` 在系统临时目录保留 `details.json` 和交互式 `sidebar.html`，含有长度限制的任务、工具记录、答复、文件路径、改动和主代理回执。面板通过工具结果的 `_meta` 读取详情。自动脱敏可能不完整。敏感任务请用 `--tracks` 仅生成状态轨道。两种模式的 `tracks.html`、历史列表与 `board` 只含摘要。若有可确认的批次，会另存加密的操作标签和摘要值。请勿分享含句柄的原始命令输出。当前不提供停止、重试或拖动操作。
-
-## 在其他宿主中使用
-
-将入口路径设为已解压的脚本绝对路径，然后在待检查的项目目录调用。第一条只检测客户端，第二条预检，最后一条会实际调用模型并消耗额度。
-
-~~~powershell
-$entry = 'D:\Tape-Plugin\plugins\tape\skills\tape-review\scripts\review.mjs'
-node $entry --engines
-$plan = '{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}],"timeoutSeconds":120}'
-$preview = $plan | node $entry --plan | ConvertFrom-Json
-if ($preview.canStart) { $plan | node $entry --workbench $preview.ticket }
-~~~
-
-标准输入使用 UTF-8 JSON，标准输出返回 JSON。引擎 ID 为 `codex`、`anti`、`dsh`、`opencode`、`claude`。同一临时目录内已有轨道编号时拒绝重复启动。调用结果不明时请查看原进程，切勿重新预检并重发。每个成员可指定 `model` 与单独的 `prompt`。调用方须逐项检查 `results` 中的 `status`、`outcome` 和 `evidence`，不能只看进程退出码。可选的 `timeoutSeconds` 为 10–3600 秒。`summary` 提供总览，`proposals` 列出待审和被拒建议。`tracks` 为本地轨道路径，`sidebar` 为右侧轨道文件 URL。标准错误也会在启动时输出两者。其他宿主可接入这个接口，暂未逐个验证原生插件安装。
-
-## 开发和验证
-
-独立源代码包含所需的引擎模块和界面组件，无需桌面仓库。维护者可选用 `node scripts/sync-desktop.mjs D:/agent-hub` 同步客户端图标、卷轴、任务信号、议会字段与相关样式。同步后请检查差异并重新验证。为支持直接安装，仓库保留由 `src/plugin` 生成的审阅、轨道服务和界面脚本。修改后请运行以下命令，提交对应的构建结果。
-
-~~~powershell
-npm.cmd ci --ignore-scripts
-npm.cmd run verify
-npm.cmd run package
-~~~
-
-安装包和校验表生成在 `dist`。验证覆盖任务编排、权限边界和独立入口。已用真实 DeepSeek Harness 验证分工、工具提交和两轮议会。Codex 的表单协议使用本地模拟选项验证。其余引擎的在线协作和真人点击仍待验证。
-
-## 卸载
-
-~~~powershell
-codex plugin remove tape@tape-local
-codex plugin marketplace remove tape-local
-~~~
-
-仅在确认该市场不再使用时移除它。卸载插件不会撤销各服务商的登录授权。
+支持 Codex、DeepSeek Harness、Antigravity、OpenCode 和 Claude Code。模型沿用各服务商的授权和额度。项目片段可能发给指定的服务商，详细轨道会暂存本机文件。只需状态时可用 `--tracks`。[许可证](LICENSE)

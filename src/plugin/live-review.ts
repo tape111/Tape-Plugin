@@ -18,7 +18,7 @@ export function liveReview(plan:Plan,runId:string,start:number) {
   const details:Details={runId,task:clean(plan.prompt,1800),budget:plan.timeoutSeconds??600,entries:{}};
   const calls=new Map<string,DetailEntry['activity'][number]>();
   plan.workers.forEach((w,i)=>{
-    for(let r=1;r<=(plan.mode==='lead'?1:2);r++)details.entries[r+'.'+(i+1)]={
+    for(let r=1;r<=(plan.mode==='discussion'?2:1);r++)details.entries[r+'.'+(i+1)]={
       task:clean(w.prompt,1500),model:modelLabel(w.model,w.effort),
       last:0,answer:'',error:'',activity:[],files:[],
     };

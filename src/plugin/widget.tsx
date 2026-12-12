@@ -102,7 +102,7 @@ function Panel({current,history,warning,busy}:{current?:Board;history?:Board[];w
         <span><b>{modeName(b)} · {b.lanes.length} 位成员</b><small>{clock(b.updated,true)} · {b.runId.slice(0,6)}</small></span>
         <span className="push"/><small>{b.end==='running'&&Date.now()-b.updated>20000?'更新中断':endLabel(b)}</small><ChevronRight size={14}/>
       </button>)}
-      {!history!.length&&<p>{busy?'正在读取…':'未找到本机轨道。可在主对话中发起 Tape 分工或议会。'}</p>}
+      {!history!.length&&<p>{busy?'正在读取…':'未找到本机轨道。可在主对话中发起 Tape 分工、会议或议会。'}</p>}
     </section> : current ? <Workbench key={current.runId} board={current} details={details}
     source={mount.dataset.replay?'历史回放':offline?'离线快照':local?'本地轨道':'轨道面板'} local={local}/>
       : <div className="empty"><TapeLogo size={32}/><b>{boundId?'等待主代理派发':'正在连接轨道'}</b>

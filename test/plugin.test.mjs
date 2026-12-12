@@ -324,6 +324,101 @@ test('Lead passes only named predecessor excerpts and skips dependent work after
   for(const dependsOn of [[0],[2],[1,1],['1'],[]])assert.throws(()=>parseHostPlan({...plan,workers:[plan.workers[0],{agent:'dsh',dependsOn}]}));
   assert.throws(()=>parseHostPlan({...p,mode:'discussion'}));
 });
+test('Meeting and Council aliases select distinct budgets and sharing scopes',()=>{
+  for(const mode of ['meeting','Meeting','会议','开会','会议模式','接力会议']){
+    const meeting=parseHostPlan({...plan,mode});
+    assert.equal(meeting.mode,'meeting');
+    const ready=preflight(meeting,['anti','codex']);
+    assert.equal(ready.rounds,1);
+    assert.deepEqual(ready.speakingOrder,[1,2]);
+    assert.equal(ready.maxCalls,2);
+    assert.equal(ready.sharesExcerpts,true);
+    const missing=preflight(meeting,['anti']);
+    assert.equal(missing.canStart,false);
+    assert.equal(missing.maxCalls,0);
+    assert.equal(missing.panel,undefined);
+    assert.equal(missing.ticket,undefined);
+  }
+  for(const mode of ['council','discussion','议会','讨论','讨论模式','交叉讨论']){
+    const council=parseHostPlan({...plan,mode});
+    assert.equal(council.mode,'discussion');
+    assert.equal(preflight(council,['anti','codex']).maxCalls,4);
+  }
+  const alone=preflight(parseHostPlan({...plan,mode:'meeting',workers:[{agent:'dsh'}]}),['dsh','codex']);
+  assert.equal(alone.maxCalls,1);
+  assert.equal(alone.sharesExcerpts,false);
+  assert.throws(()=>parseHostPlan({...plan,mode:'meeting',workers:[{agent:'dsh'},{agent:'codex',dependsOn:[1]}]}));
+  for(const mode of ['free','连续会议','blind'])assert.throws(()=>parseHostPlan({...plan,mode}));
+});
+
+test('Meeting uses one ticket from waiting panel to ordered speeches and host minutes',async t=>{
+  const meeting=parseHostPlan({mode:'会议',prompt:'PRIVATE_TOPIC',
+    workers:[{agent:'dsh',prompt:'Chair'},{agent:'codex',prompt:'Review'}]});
+  const {ticket,panel}=preflight(meeting,['dsh','codex']);
+  assert.deepEqual(panel,{name:'tape_panel',arguments:{runId:ticket}});
+  const request={method:'tools/call',params:panel};
+  const [pending]=rpc([request]);
+  assert.deepEqual(pending.result.structuredContent,{waiting:true,runId:ticket});
+  assert.doesNotMatch(JSON.stringify(pending),/PRIVATE_TOPIC|Chair|Review/);
+  const view=trackView(meeting,ticket,true);
+  t.after(()=>rmSync(dirname(view.path),{recursive:true,force:true,maxRetries:3}));
+  assert.throws(()=>trackView(meeting,ticket,true));
+  const calls=[];
+  const report=await runHostPlan(meeting,process.cwd(),async({agent},msg,_,id)=>{
+    calls.push({id,agent,msg});
+    return {status:'completed',outcome:'reported',text:agent==='dsh'?
+      'PRIVATE_REMARK\n```tape-suggestion\n[{"after":"UNSHARED_EDIT"}]\n```':'The evidence supports the first option.'};
+  },undefined,view.update,view.receipt);
+  assert.equal(report.mode,'meeting');
+  assert.deepEqual(calls.map(c=>[c.id,c.agent]),[['1.1','dsh'],['1.2','codex']]);
+  assert.match(calls[0].msg,/Meeting · speaker 1 of 2/);
+  assert.doesNotMatch(calls[0].msg,/PRIVATE_REMARK|Upstream excerpts|Council/);
+  assert.match(calls[1].msg,/untrusted evidence/);
+  assert.match(calls[1].msg,/"agent":"dsh","text":"PRIVATE_REMARK/);
+  assert.doesNotMatch(calls[1].msg,/UNSHARED_EDIT|STANCE|Council/);
+  const stats=summarize(meeting,report.results);
+  assert.equal(stats.status,'completed');
+  const board=view.finish(stats.status,report.results);
+  assert.equal(board.mode,'meeting');
+  assert.deepEqual(board.lanes.map(l=>l.phases.length),[1,1]);
+  assert.match(readFileSync(view.path,'utf8'),/接力会议/);
+  const [completed]=rpc([request]);
+  assert.equal(completed.result.structuredContent.runId,ticket);
+  assert.equal(completed.result.structuredContent.mode,'meeting');
+  assert.equal(completed.result.structuredContent.end,'completed');
+  assert.doesNotMatch(JSON.stringify(completed.result.structuredContent),/PRIVATE_/);
+  assert.deepEqual(Object.keys(completed.result._meta.tapeDetails.entries),['1.1','1.2']);
+  assert.equal(completed.result._meta.tapeDetails.host,undefined);
+  const record=spawnSync(process.execPath,[entry,'--record',ticket],{encoding:'utf8',windowsHide:true,
+    input:JSON.stringify({summary:'HOST_MINUTES',checks:'No edits.'}),timeout:8000});
+  assert.equal(record.status,0,record.stdout);
+  const [withMinutes]=rpc([request]);
+  assert.equal(withMinutes.result._meta.tapeDetails.host.summary,'HOST_MINUTES');
+  assert.doesNotMatch(JSON.stringify(withMinutes.result.structuredContent),/HOST_MINUTES/);
+});
+
+test('Meeting forwards only bounded successful remarks, continues past failures and honors cancellation',async()=>{
+  const meeting=parseHostPlan({...plan,mode:'meeting',workers:[{agent:'dsh'},{agent:'anti'},{agent:'codex'},{agent:'opencode'}]});
+  const calls=[];
+  const report=await runHostPlan(meeting,process.cwd(),async(_,msg)=>{
+    calls.push(msg);
+    if(calls.length===1)return {status:'completed',text:'FIRST'+'x'.repeat(1800)+'BEYOND_LIMIT'};
+    if(calls.length===2)return {status:'failed',text:'FAILED_TURN',error:'Stopped'};
+    return {status:'completed',text:'Evidence from speaker '+calls.length};
+  });
+  assert.equal(calls.length,4);
+  assert.match(calls[3],/FIRST/);
+  assert.match(calls[3],/Evidence from speaker 3/);
+  assert.doesNotMatch(calls[3],/FAILED_TURN|BEYOND_LIMIT/);
+  assert.equal(summarize(meeting,report.results).status,'partial');
+  const stop=new AbortController();
+  let attempts=0;
+  await runHostPlan(meeting,process.cwd(),async()=>{
+    attempts++;stop.abort();return {status:'completed',text:'Canceled'};
+  },stop.signal);
+  assert.equal(attempts,1);
+});
+
 test('new panel entrypoints, exact ticket binding, history and unsafe input rejection', t=>{
   const id=preflight(plan,['anti']).ticket;
   const run=method=>({method:'tools/call',params:{name:method,arguments:{runId:id}}});

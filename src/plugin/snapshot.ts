@@ -16,9 +16,9 @@ function one<T extends string>(s:T, items:string[]):T {
 export function snapshot(data:unknown):Board {
   const b=data as Board;
   if(!b || !validId(b.runId) || !Array.isArray(b.lanes) || !b.lanes.length || b.lanes.length>5) throw Error('Invalid tracks');
-  const mode=one(b.mode,['lead','discussion']);
+  const mode=one(b.mode,['lead','discussion','meeting']);
   const lanes=b.lanes.map((l,i)=>{
-    if(!isAgentId(l.agent) || !Array.isArray(l.phases) || l.phases.length!==(mode==='lead'?1:2)) throw Error('Invalid lane');
+    if(!isAgentId(l.agent) || !Array.isArray(l.phases) || l.phases.length!==(mode==='discussion'?2:1)) throw Error('Invalid lane');
     if(l.dependsOn!==undefined && (mode!=='lead' || !Array.isArray(l.dependsOn) ||
         l.dependsOn.length>i || l.dependsOn.some(n=>num(n)<1 || n>i)))throw Error('Invalid dependencies');
     return {agent:l.agent,dependsOn:l.dependsOn?.slice(),changes:l.changes===undefined?undefined:num(l.changes),

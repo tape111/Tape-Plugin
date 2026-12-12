@@ -7,7 +7,7 @@ export const names = {
 export type Phase = { status: keyof typeof names; ms: number; evidence?: 'verified' | 'reported' | 'blocked' | 'partial';
   tokens?: number; reads?: number; tools?: number; errors?: number; stance?: 'approve'|'amend'|'object' };
 export type Board = {
-  runId: string; mode: 'lead' | 'discussion'; updated: number; elapsed: number;
+  runId: string; mode: 'lead' | 'discussion' | 'meeting'; updated: number; elapsed: number;
   end: 'running' | 'completed' | 'partial' | 'failed' | 'canceled' | 'timeout';
   lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number; held?:number; conflicts?:number; submission?:'native'|'fallback'}[];
   proposals: number; conflicts: number; rejected: number;
@@ -59,10 +59,10 @@ export function render(b: Board) {
     b.rejected ? b.rejected+' 份建议未通过原文或范围检查。' : '',
     held ? held+' 项草稿暂存待复核。' : '',
   ].filter(Boolean);
-  return `<header><span class="logo"><i></i>TAPE</span><span>${next?'两轮讨论':'分工检查'} · ${b.lanes.length} 位成员</span></header>
+  return `<header><span class="logo"><i></i>TAPE</span><span>${next?'两轮讨论':b.mode==='meeting'?'接力会议':'分工检查'} · ${b.lanes.length} 位成员</span></header>
     <div class="title"><h1>${stale?'等待状态更新':head[b.end]}</h1><div class="meta">已返回 ${count('completed')} / ${all.length}<time>${seconds(b.elapsed)}</time></div></div>
     <div class="rail">${all.map(p=>'<i class="'+p.status+'"></i>').join('')}</div>
-    <div class="sheet" style="--rounds:${next?2:1}"><div class="grid cap"><span>参与引擎</span><span>独立分析</span>${next?'<span>交叉讨论</span>':''}</div>${rows}</div>
+    <div class="sheet" style="--rounds:${next?2:1}"><div class="grid cap"><span>参与引擎</span><span>${b.mode==='meeting'?'依次发言':'独立分析'}</span>${next?'<span>交叉讨论</span>':''}</div>${rows}</div>
     ${notes.length?'<div class="notice">'+notes.join(' ')+'</div>':''}
     <footer><span>只读协作 · 主代理审批</span><span>更新于 ${new Date(b.updated).toLocaleTimeString('zh-CN',{hour12:false})}</span></footer>`;
 }

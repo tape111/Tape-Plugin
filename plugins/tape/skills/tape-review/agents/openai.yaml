@@ -1,4 +1,4 @@
 interface:
   display_name: "Tape"
-  short_description: "多引擎分工与两轮讨论，跟踪进度并由主代理审批"
-  default_prompt: "用 $tape:tape-review 选两位可用的助手，独立检查当前项目后互相审阅，展示轨道并汇总证据和分歧。只读，不改文件。"
+  short_description: "多引擎分工、接力会议与两轮议会，共用协作轨道和主代理审批"
+  default_prompt: "用 $tape:tape-review 展示本轮轨道，按我指定的模式只读检查当前项目。默认分工检查，会议仅让指定成员依次发言并由主代理整理纪要，议会分两轮交叉审阅。汇总证据和分歧，不改文件。"

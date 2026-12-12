@@ -13,11 +13,15 @@ export function preflight(plan:Plan, available:AgentId[]) {
   });
   const ready = runnable.filter(Boolean).length;
   const discussion = plan.mode==='discussion';
-  const canStart = ready >= (discussion ? 2 : 1);
+  const meeting = plan.mode==='meeting';
+  const canStart = meeting ? ready===members.length : ready >= (discussion ? 2 : 1);
+  const ticket=canStart?randomUUID():undefined;
   return {
-    mode:plan.mode, members, canStart, ticket:canStart?randomUUID():undefined, maxCalls:canStart ? ready * (discussion?2:1) : 0,
+    mode:plan.mode, members, canStart, ticket, maxCalls:canStart ? ready * (discussion?2:1) : 0,
+    panel:ticket ? {name:'tape_panel',arguments:{runId:ticket}} : undefined,
     missing:[...new Set(members.filter(m=>!m.detected).map(m=>m.agent))],
-    sharesExcerpts:discussion || members.some(m=>m.dependsOn?.length), proposalFiles:plan.proposalFiles, timeoutSeconds:plan.timeoutSeconds??600,
+    sharesExcerpts:discussion || (meeting && members.length>1) || members.some(m=>m.dependsOn?.length), proposalFiles:plan.proposalFiles, timeoutSeconds:plan.timeoutSeconds??600,
+    ...(meeting ? {rounds:1, speakingOrder:members.map(m=>m.member), minutesBy:'host'} : {}),
     clientDetectionOnly:true, readOnly:true,
   };
 }

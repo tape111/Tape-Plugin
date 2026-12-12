@@ -10,7 +10,7 @@ import { ANTI_MODEL_EFFORT_SUFFIX_RE } from './adapters/anti-adapter';
 import { isSafeDshModel } from './adapters/dsh-adapter';
 
 type Worker = { agent: AgentId; model?: string; effort?: 'low'|'medium'|'high'|'xhigh'|'max'; prompt?: string; dependsOn?: number[]; proposalFiles?: string[] };
-export type Plan = { mode: 'lead' | 'discussion'; prompt: string; workers: Worker[]; timeoutSeconds?: number; proposalFiles?: string[] };
+export type Plan = { mode: 'lead' | 'discussion' | 'meeting'; prompt: string; workers: Worker[]; timeoutSeconds?: number; proposalFiles?: string[] };
 type Receipt = Awaited<ReturnType<EngineManager['runHostReview']>>;
 export type ReviewResult = { id: string; round: number; agent: AgentId; model?: string; status: Receipt['status'];
   skippedDependency?: boolean; stance?: 'approve'|'amend'|'object' } & Partial<Receipt>;
@@ -29,12 +29,14 @@ function field(raw: unknown, limit: number): string {
 
 export function parseHostPlan(value: unknown): Plan {
   const { mode:requested, prompt, workers, timeoutSeconds, proposalFiles } = record(value, ['mode', 'prompt', 'workers', 'timeoutSeconds', 'proposalFiles']);
-  const mode = requested === 'council' ? 'discussion' : requested;
+  const choice = typeof requested === 'string' ? requested.trim().toLowerCase() : '';
+  const mode = ['council','议会','讨论','议会模式','讨论模式','交叉讨论'].includes(choice) ? 'discussion'
+    : ['会议','开会','会议模式','接力会议'].includes(choice) ? 'meeting' : choice;
   if (timeoutSeconds !== undefined && (typeof timeoutSeconds !== 'number' || !Number.isSafeInteger(timeoutSeconds) ||
     timeoutSeconds < 10 || timeoutSeconds > 3600)) throw Error('timeoutSeconds must be an integer between 10 and 3600');
-  if (mode !== 'lead' && mode !== 'discussion') throw new Error('Expected lead, council or discussion');
+  if (mode !== 'lead' && mode !== 'discussion' && mode !== 'meeting') throw new Error('Expected lead, council, discussion or meeting');
   if (!Array.isArray(workers) || workers.length > 5 || workers.length < (mode === 'discussion' ? 2 : 1)) {
-    throw new Error('Choose 1–5 workers for lead or 2–5 for discussion');
+    throw new Error('Choose 1–5 workers for lead or meeting, or 2–5 for discussion');
   }
   const files = proposalPaths(proposalFiles);
   return { mode, prompt: field(prompt, 12000), timeoutSeconds, proposalFiles: files, workers: workers.map((raw,index) => {
@@ -86,7 +88,7 @@ export async function runHostPlan(plan: Plan, cwd: string,
   review: (worker: Worker, prompt: string, targets?:string[], id?:string) => Promise<Receipt>,
   signal?: AbortSignal, update?: (event: ScheduledTaskStateUpdate) => void, onReceipt?: (row: ReviewResult) => void) {
   const results: ReviewResult[] = [];
-  const upstream = new Map<string,string>();
+  const upstream = new Map<string,{agent:AgentId;text:string}>();
   // Retain only in-process, per-model quota results for this run. In-flight jobs
   // are not canceled and a different provider or model is never substituted.
   const quotaStops = new Set<string>();
@@ -108,14 +110,18 @@ export async function runHostPlan(plan: Plan, cwd: string,
         onReceipt?.({...result,id:task.id,agent:task.agent,round:number});
         return {status:result.status, error:result.error, result};
       }
-      const final = plan.mode === 'lead' || number === 2;
+      const meeting = plan.mode === 'meeting';
+      const final = plan.mode !== 'discussion' || number === 2;
       const scope = worker.proposalFiles ?? plan.proposalFiles;
       const targets = final && scope?.length ? scope : undefined;
-      const refs = task.dependsOn?.map(id=>({id,text:upstream.get(id)}));
+      const refs = meeting
+        ? Array.from(upstream, ([id,row])=>({id,...row}))
+        : task.dependsOn?.map(id=>({id,text:upstream.get(id)?.text}));
       // The project brief can mention later work. A reviewer has no peers yet
       // in round one, so it must not mark that deliberately absent input as a failure.
       const independent = plan.mode === 'discussion' && number === 1;
       const prompt = [
+        meeting && 'Meeting · speaker '+task.id.slice(2)+' of '+plan.workers.length+'. Speak once, in your own voice. Build on prior evidence when available, flag uncertainty and add concrete findings. Missing remarks are not a blocker. Do not impersonate peers, vote, or claim changes were applied. The host will write the minutes.',
         independent && 'Council round 1 of 2 · Independent review only. The brief may cover both rounds. Only this round is assigned now.',
         number === 2 && 'Council round 2 of 2 · Peer review only. Use the provided first-round evidence. Do not simulate another round.',
         plan.prompt, worker.prompt, context && 'Your first-round ID is ' + task.id.replace(/^2/, '1') + '. ' + context,
@@ -155,8 +161,8 @@ export async function runHostPlan(plan: Plan, cwd: string,
         result.error ||= 'No complete final answer';
       }
       if(result.status==='completed' && stance) result.stance=stance;
-      if(plan.mode==='lead' && result.status==='completed' && result.text)
-        upstream.set(task.id,redactText(peerExcerpt(result.text)).slice(0,1800));
+      if(plan.mode!=='discussion' && result.status==='completed' && result.text)
+        upstream.set(task.id,{agent:task.agent,text:redactText(peerExcerpt(result.text)).slice(0,1800)});
       onReceipt?.({...result,id:task.id,agent:task.agent,round:number});
       return { status: result.status, error: result.error, result };
     }, { maxConcurrentByAgent: agentValues(() => 2), signal, onStateChange: event=>{
@@ -170,7 +176,13 @@ export async function runHostPlan(plan: Plan, cwd: string,
         status: outcome.status, error: outcome.error && redactText(outcome.error).slice(0,1500) });
     }
   };
-  await round(1, plan.workers.map((_, i) => i), '');
+  if (plan.mode === 'meeting') {
+    // Speaking order is not a hard dependency. A failed turn contributes no
+    // evidence, but the next speaker can still respond to the topic.
+    for (let i=0;i<plan.workers.length && !signal?.aborted;i++) await round(1,[i],'');
+  } else {
+    await round(1, plan.workers.map((_, i) => i), '');
+  }
   if (plan.mode === 'discussion' && !signal?.aborted) {
     const successful = results.flatMap((r, i) => r.status === 'completed' && r.text ? [i] : []);
     if (successful.length < 2) return { mode: plan.mode, results, skipped: 'Too few completed reviews for peer discussion' };

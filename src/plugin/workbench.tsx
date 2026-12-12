@@ -18,7 +18,7 @@ const votes=STANCE_META;
 const endNames={running:'运行中',completed:'回执已收齐',partial:'部分完成',failed:'未完成',timeout:'已超时',canceled:'已停止'};
 export const clock=(ms:number,date=false)=>new Date(ms).toLocaleString('zh-CN',{
   ...(date?{month:'2-digit',day:'2-digit'}:{}),hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-export const modeName=(b:Board)=>b.mode==='lead'?'Lead 分工':'Council 议会';
+export const modeName=(b:Board)=>b.mode==='lead'?'Lead 分工':b.mode==='meeting'?'Meeting 会议':'Council 议会';
 export const endLabel=(b:Board)=>endNames[b.end];
 const issue=(p:Phase)=>['failed','rate_limited','skipped','canceled'].includes(p.status)||p.evidence==='partial'||p.evidence==='blocked';
 const phaseLabel=(council:boolean,i:number)=>council?(i===0?PHASE_LABEL.propose:PHASE_LABEL.critique):'成员任务';
@@ -49,6 +49,8 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,
 }){
   const p=l.phases[round], running=p.status==='running', meta=AGENT_META[l.agent];
   const endRound=round===l.phases.length-1;
+  const meeting=board.mode==='meeting';
+  const turn=meeting?'第 '+(index+1)+' 位发言':phaseLabel(council,round);
   const status=p.status==='waiting'?'queued':p.status==='skipped'?'canceled':p.status;
   const action=focus?'恢复多轨':'聚焦此轨';
   return <section className={'wb-track-card agent-'+l.agent+' status-'+p.status} data-lane={index} tabIndex={-1}
@@ -63,12 +65,12 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,
       </button>
     </header>
     <button className="content" onClick={toggle} aria-expanded={expanded} aria-label={'展开或收起 '+label(l,index)+' 详情'}>
-      <span className="line"><MiniReel status={status}/><b>{!council&&row?.model?row.model:phaseLabel(council,round)}</b>
+      <span className="line"><MiniReel status={status}/><b>{!council&&!meeting&&row?.model?row.model:turn}</b>
         {p.stance&&<span className={'stance '+p.stance}>{votes[p.stance].label}</span>}
         <span className="push"/>{p.ms>0&&<time>{formatDuration(p.ms)}</time>}<ChevronDown size={14} className={expanded?'up':''}/>
       </span>
-      {(!row||issue(p)||!running&&!row.answer)&&<span className={'note'+(issue(p)?' issue':'')}>{outcome(p,l)}</span>}
-      {row?.model&&council&&<span className="note">{row.model}</span>}
+      {(!row||issue(p)||!running&&!row.answer)&&<span className={'note'+(issue(p)?' issue':'')}>{meeting&&p.status==='waiting'?'等待发言':meeting&&p.status==='skipped'?'未发言':outcome(p,l)}</span>}
+      {row?.model&&(council||meeting)&&<span className="note">{row.model}</span>}
     </button>
     {!!l.dependsOn?.length&&<div className="dependencies"><GitBranch size={12}/>依赖 {l.dependsOn.map(n=>{
       const upstream=board.lanes[n-1];
@@ -77,7 +79,7 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,
     })}</div>}
     {expanded&&<div className="detail">
       {l.phases.map((q,n)=><div key={n} className={'line'+(n===round?' selected':'')}>
-        <span className="round-dot"/>{phaseLabel(council,n)}<span className="push"/><State phase={q} lane={l}/>
+        <span className="round-dot"/>{meeting?turn:phaseLabel(council,n)}<span className="push"/><State phase={q} lane={l}/>
         {q.ms>0&&<time>{formatDuration(q.ms)}</time>}
       </div>)}
       {p.reads!==undefined&&<div className="line"><FileText size={12}/>读取成功 {p.reads} · 其他工具 {p.tools??0} · 异常 {p.errors??0}</div>}
@@ -114,6 +116,7 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
   useEffect(()=>{if(local)try{sessionStorage.setItem(key,JSON.stringify({layout,chosen,focused,single,opened,onlyIssues,compare,summary}));}catch{}},
     [local,key,layout,chosen,focused,single,opened,onlyIssues,compare,summary]);
   const council=b.mode==='discussion';
+  const meeting=b.mode==='meeting';
   const last=council&&b.lanes.some(l=>!['waiting','skipped'].includes(l.phases[1].status))?1:0;
   const round=council?(chosen??last):0;
   const phases=b.lanes.flatMap(l=>l.phases);
@@ -158,20 +161,26 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
     <section className="wb-master-banner">
       <button className="line master" aria-expanded={summary} onClick={()=>setSummary(!summary)}>
         <span className="master-icon"><TapeLogo size={18}/></span>
-        <b>{council?'议会主轨':'主轨'}</b>
+        <b>{council?'议会主轨':meeting?'接力会议':'主轨'}</b>
         <span className="sub">{endLabel(b)}</span><span className="push"/>
         <time>{seconds(b.elapsed)}</time><ChevronDown size={14} className={summary?'up':''}/>
       </button>
       {details&&<TaskText text={details.task}/>}
+      {meeting&&<nav className="subtabs" aria-label="发言顺序">{b.lanes.map((lane,i)=>
+        <button key={i} onClick={()=>inspect(i,0)} aria-current={lane.phases[0].status==='running'?'step':undefined}
+          title={'第 '+(i+1)+' 位发言 · '+names[lane.phases[0].status]}>
+          {i+1} · {AGENT_META[lane.agent].short} <State phase={lane.phases[0]} lane={lane}/>
+        </button>)}</nav>}
+      {meeting&&details&&!details.host&&!running&&<small>等待主代理整理会议纪要</small>}
       {details?.host&&<div className="host-result">
-        <b>主代理回执</b><TaskText text={details.host.summary} noun="回执"/>
+        <b>{meeting?'会议纪要 · 主代理':'主代理回执'}</b><TaskText text={details.host.summary} noun={meeting?'纪要':'回执'}/>
         {details.host.checks&&<div className="host-checks"><FileText size={13}/>{details.host.checks}</div>}
       </div>}
       <div className="line counts"><span>回执 <b>{returned} / {phases.length}</b></span>
         {!!total&&<code>{number(total)} tokens</code>}<span className="push"/><span>{b.lanes.length} 位成员</span></div>
       <div className="rail">{phases.map((p,i)=><i key={i} className={p.status}/>)}</div>
       {!!files.length&&<details className="file-index">
-        <summary className="line"><FileText size={13}/>文件改动 <b>{new Set(files.map(f=>f.file.path)).size}</b>
+        <summary className="line"><FileText size={13}/>文件修改建议 <b>{new Set(files.map(f=>f.file.path)).size}</b>
           <span className="push"/>{!!held&&<span className="issue">暂存 {held}</span>}
           {!!b.conflicts&&<span className="issue">冲突 {b.conflicts}</span>}<ChevronDown size={13}/></summary>
         {files.map(({file:f,i,r,j})=><button className="line" key={i+'-'+r+'-'+j} onClick={()=>inspect(i,r,j)}>
@@ -207,7 +216,7 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
       </div>}
       {b.lanes.every(l=>l.phases[1].status==='skipped')&&<p className="warning">本轮未进行交叉质询。</p>}
     </section>}
-    <div className="line section-title"><Layers size={13}/>{council?'议会成员':'子轨道'}<span className="push"/>
+    <div className="line section-title"><Layers size={13}/>{council?'议会成员':meeting?'成员发言':'子轨道'}<span className="push"/>
       {selected!==undefined&&<button onClick={()=>focus(undefined)}><Minimize2 size={12}/>恢复多轨</button>}
     </div>
     {layout==='single'&&selected===undefined&&<div className="subtabs">{indices.map(i=>

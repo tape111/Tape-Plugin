@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "tape",
-  "version": "0.5.2",
-  "description": "Coordinate read-only reviews and two-round discussions. View live tracks and review changes in the host.",
+  "version": "0.6.0",
+  "description": "Run read-only Lead reviews, two-round Councils and relay Meetings. Follow live tracks and review changes in your host.",
   "extensions": {
     "com.openai": {
       "requires_local_executor": true

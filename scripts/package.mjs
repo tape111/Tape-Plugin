@@ -16,7 +16,7 @@ await buildPlugin();
 for (const path of [
   '.agents/plugins/marketplace.json', 'plugins/tape/plugin.json',
   'plugins/tape/skills/tape-review/SKILL.md', 'plugins/tape/skills/tape-review/agents/openai.yaml',
-  entry, server, widget, 'plugins/tape/mcp.json', 'plugins/tape/THIRD_PARTY_NOTICES.txt', 'README.md', 'README.en.md', 'LICENSE', 'NOTICE',
+  entry, server, widget, 'plugins/tape/mcp.json', 'plugins/tape/THIRD_PARTY_NOTICES.txt', 'README.md', 'README.en.md', 'docs/guide.md', 'docs/guide.en.md', 'assets/tape-plugin.svg', 'LICENSE', 'NOTICE',
 ]) cpSync(join(root, path), join(dir, path));
 
 // Always archive a fresh directory so a repeated build cannot retain old files.
@@ -36,7 +36,7 @@ if (process.platform === 'win32') {
     } finally { $archive.Dispose() }`,
   ].join('; ')], { windowsHide: true, env: { ...process.env, TAPE_STAGE: dir, TAPE_ZIP: zip } });
 } else {
-  execFileSync('zip', ['-q', '-r', zip, '.agents', 'plugins', 'README.md', 'README.en.md', 'LICENSE', 'NOTICE'], {cwd:dir});
+  execFileSync('zip', ['-q', '-r', zip, '.agents', 'plugins', 'README.md', 'README.en.md', 'docs/guide.md', 'docs/guide.en.md', 'assets/tape-plugin.svg', 'LICENSE', 'NOTICE'], {cwd:dir});
 }
 const hash = createHash('sha256').update(readFileSync(zip)).digest('hex');
 renameSync(zip, join(dist, file));

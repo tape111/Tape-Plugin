@@ -67,7 +67,7 @@ async function main() {
         view = trackView(plan,ticket,option==='--workbench');
         console.error('Tape run: '+view.runId+'\nTracks: '+view.path+'\nSidebar: '+view.sidebar);
       } catch {
-        if(ticket)throw Error('Track ticket is already used or unavailable. No model was launched.');
+        if(ticket||plan.mode==='meeting')throw Error('Track ticket is already used or unavailable. No model was launched.');
         console.error('Unable to create tracks. Review continues.');
       }
     }
@@ -86,7 +86,7 @@ async function main() {
       catch { console.error('Native confirmation unavailable. No authorization was granted.'); }
     }
     finished=true;
-    return { ...report, status:summary.status, summary, proposals, confirmation, tracks:view?.path, sidebar:view?.sidebar, runId:view?.runId, board };
+    return { ...report, status:summary.status, summary, applied:false, proposals, confirmation, tracks:view?.path, sidebar:view?.sidebar, runId:view?.runId, board };
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);

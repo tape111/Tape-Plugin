@@ -12,7 +12,7 @@ import {confirmationTool,openBatch,claimBatch,selectionForm} from './confirmatio
 const uri='ui://tape/board-'+version+'.html';
 const resource={uri,name:'Tape tracks',mimeType:'text/html;profile=mcp-app'};
 const inputSchema={type:'object',required:['runId'],additionalProperties:false,
-  properties:{runId:{type:'string',pattern:idPattern,description:'Run ID returned by Tape --tracks'},
+  properties:{runId:{type:'string',pattern:idPattern,description:'Exact ticket from this task’s --plan, or runId returned by its --workbench or --tracks invocation.'},
     board:{type:'object',description:'Optional final board copied verbatim from this review, for hosts with separate temporary directories. Never send results or prompts.'}}};
 const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
 const panelMeta=(type:'thread'|'global')=>({ui:{resourceUri:uri},'openai/ui':{entrypoints:[{type}]},
@@ -20,7 +20,7 @@ const panelMeta=(type:'thread'|'global')=>({ui:{resourceUri:uri},'openai/ui':{en
 const tools=[
   {name:'tape_tracks',title:'Tape · 协作轨道',description:'Show the status of an existing Tape run. Does not launch models or approve work.',inputSchema,annotations,
     _meta:{ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}},
-  {name:'tape_panel',title:'Tape · 对话轨道',description:'Open the Tape thread panel with a --plan ticket before dispatch, or an existing run ID. Does not dispatch or authorize work.',
+  {name:'tape_panel',title:'Tape · 对话轨道',description:'Bind this thread panel to a Tape Lead, Meeting (会议) or Council (议会) run. Use the new --plan ticket as runId before dispatch. Waiting does not guarantee visibility. Never select a prior task to show a new run. Does not dispatch or authorize work.',
     inputSchema:{...inputSchema,required:[]},annotations,_meta:panelMeta('thread')},
   {name:'tape_open',title:'Tape · 协作轨道',description:'Open the local Tape tracks workspace.',inputSchema:{type:'object',properties:{},additionalProperties:false},
     annotations,_meta:panelMeta('global')},
@@ -115,7 +115,7 @@ function dispatch({method,params}:Request) {
         let board,offline=false;
         try{board=readBoard(args.runId);}catch{
           if(name==='tape_panel' && args.board===undefined) return {
-            structuredContent:{waiting:true,runId:args.runId}, content:[{type:'text',text:'Tape · 等待派发'}]};
+            structuredContent:{waiting:true,runId:args.runId}, content:[{type:'text',text:'Tape · '+args.runId+' · 等待派发。请核对本轮编号。此状态无法确认面板是否已显示。'}]};
           if((name!=='tape_tracks' && name!=='tape_panel') || !args.board)throw Error();
           board=snapshot(args.board);
           if(board.runId!==args.runId || board.end==='running')throw Error();

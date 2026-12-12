@@ -63,7 +63,7 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
     renameSync(temp,file);
   }
   let warning = false;
-  function paint() {
+  function paint(required=false) {
     board.updated = Date.now();
     board.elapsed = board.updated - start;
     for (const [phase, at] of started) phase.ms = board.updated - at;
@@ -75,9 +75,15 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
       <style>${styles}main{margin-top:5vh}</style><main>${render(board)}</main></html>`);
       if(live)save('details.json',JSON.stringify(live.details));
       save('sidebar.html', sidebarPage(board,false,live?.details));
-    } catch { if (!warning) console.error('Track output unavailable. Review continues.'); warning=true; }
+    } catch (error) {
+      if (required) throw error;
+      if (!warning) console.error('Track output unavailable. Review continues.');
+      warning=true;
+    }
   }
-  paint();
+  // A selected panel must exist before the first potentially billable call.
+  // Later refresh failures never cause a second dispatch.
+  paint(true);
   const ticker=setInterval(paint,2000);
   ticker.unref();
   const get=(id:string)=>{const [round,index]=id.split('.').map(Number);return board.lanes[index-1]?.phases[round-1];};

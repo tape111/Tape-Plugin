@@ -1,7 +1,7 @@
 import { shellDiagnostic } from '../shell-diagnostics';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { engineRuntimeEnv } from '../engine-profile';
+import { engineProfilePath, engineRuntimeEnv } from '../engine-profile';
 import type { DshEngineConfig, TokenUsage, ToolEventMeta } from '../../shared/types';
 import type { JobStore } from '../job-store';
 import { reportEngineRouting, type BaseJobPayload, type ReportedRouting, type RunnerState, type SpawnSpec } from '../runner';
@@ -9,6 +9,7 @@ import { detectRateLimit } from './rate-limit';
 import { emitThinking, thinkingRecord, thinkingText } from './thinking';
 
 export interface DshJobPayload extends BaseJobPayload {
+  dshEffort?: 'low'|'high';
   imagePaths?: string[];
   prompt: string;
   model?: string;
@@ -116,14 +117,39 @@ export function buildDshEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.Pr
   return env;
 }
 
+/** The stock DSH credentials provider accepts a path independently of
+ * DSH_HOME. The provider still handles its own login/refresh under its lock.
+ * Tape passes a filename only: no credential reads, copies or symlinks.
+ * Custom profiles and their patches own their storage and credential schema. */
+export function dshLaunchEnv(config: DshEngineConfig, dataDir: string, patches: string[]): NodeJS.ProcessEnv {
+  const env = engineRuntimeEnv(dataDir, 'dsh', config);
+  if (config.connectionMode !== 'local' || config.patchPath?.trim() ||
+      !/app\.asar[\\/].*dsh-desktop-host[\\/].*cli\.js$/i.test(config.cliPath) ||
+      !/(?:^|[\\/])deepseek[ -]?harness(?:\.exe)?$/i.test(config.exePath)) return env;
+  const account = resolve(env.DSH_HOME!, '.credentials.yaml');
+  env.DSH_HOME = resolve(engineProfilePath(dataDir, 'dsh'), 'local-runtime');
+  mkdirSync(env.DSH_HOME, { recursive: true });
+  // DSH initializes a missing credentials file on startup, even for probes.
+  // A signed-out profile should never acquire a new file under native DSH_HOME.
+  if (!existsSync(account)) return env;
+  env.TAPE_DSH_CREDENTIALS_PATH = account;
+  const dir = resolve(dataDir, 'patches');
+  mkdirSync(dir, { recursive: true });
+  const path = resolve(dir, 'dsh-local-account.yml');
+  const overlay = '- id: credentials\n  config:\n    path: !!js process.env.TAPE_DSH_CREDENTIALS_PATH\n';
+  if (!existsSync(path) || readFileSync(path, 'utf8') !== overlay) writeFileSync(path, overlay, 'utf8');
+  patches.push('--patch', path);
+  return env;
+}
+
 export function buildDshSpawnSpec(config: DshEngineConfig, payload: DshJobPayload, dataDir?: string, usesDefaultAccount = false): SpawnSpec {
   if (!config.exePath || !existsSync(config.exePath)) {
     throw new Error(`DeepSeek Harness executable not found at: ${config.exePath || '(empty)'}`);
   }
   const args: string[] = ['--expose-internals', config.cliPath, config.profile || 'headless'];
-  args.push(...dshPatchArgs(config, dataDir, payload.model, usesDefaultAccount));
+  args.push(...dshPatchArgs(config, dataDir, payload.model, usesDefaultAccount, payload.dshEffort));
+  const env = dataDir ? dshLaunchEnv(config, dataDir, args) : buildDshEnv();
   args.push('--json');
-  const env = dataDir ? engineRuntimeEnv(dataDir, 'dsh', config) : buildDshEnv();
   if (payload.permissionMode) {
     args.push('--permission-mode', payload.permissionMode);
     env.DSH_PERMISSION_MODE = payload.permissionMode;

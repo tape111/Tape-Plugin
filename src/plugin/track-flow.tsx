@@ -1,19 +1,22 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Check, ChevronDown, Copy as CopySymbol, FilePlus2, FilePenLine, CircleAlert, Terminal, ListChecks} from 'lucide-react';
 import {seconds} from './board';
-import type {DetailEntry} from './details';
+import type {DetailEntry,DetailFile} from './details';
 
-function Copy({text}:{text:string}) {
-  const [label,set]=useState('复制');
+export function Copy({text,name='复制',onDenied}:{text:string;name?:string;onDenied?:()=>void}) {
+  const [label,set]=useState('');
+  const timer=useRef<number|undefined>(undefined);
+  useEffect(()=>{set('');return ()=>window.clearTimeout(timer.current);},[text]);
   const copy=async()=>{
+    window.clearTimeout(timer.current);
     try{await navigator.clipboard.writeText(text);set('已复制');}
-    catch{set('请选中文本复制');}
-    setTimeout(()=>set('复制'),2000);
+    catch{set('请选中文本复制');onDenied?.();}
+    timer.current=window.setTimeout(()=>set(''),2000);
   };
-  return <button className="copy" onClick={copy}><CopyIcon/>{label}</button>;
+  return <button className="copy" onClick={copy} aria-live="polite"><CopyIcon/>{label||name}</button>;
 }
 function CopyIcon(){return <CopySymbol size={12}/>}
-function RichText({text}:{text:string}) {
+export function RichText({text}:{text:string}) {
   return <div className="wb-track-output">{text.split(/\x60\x60\x60/).map((part,i)=>i%2
     ? <pre key={i}>{part.replace(/^[a-zA-Z0-9_-]*\n/,'')}</pre>
     : <div key={i}>{part.split('\n').map((line,j)=>{
@@ -22,10 +25,50 @@ function RichText({text}:{text:string}) {
         s.startsWith('`')&&s.endsWith('`')?<code key={k}>{s.slice(1,-1)}</code>:s.startsWith('**')&&s.endsWith('**')?<strong key={k}>{s.slice(2,-2)}</strong>:s)}</div>
     })}</div>)}</div>;
 }
-export function TaskText({text}:{text:string}){
+export function TaskText({text,noun='任务'}:{text:string;noun?:string}){
   const [all,set]=useState(false);
-  return <div className="task-text"><span className={all?'':'clamped'}>{text}</span>
-    {text.length>70&&<button onClick={()=>set(!all)}>{all?'收起':'展开任务'}<ChevronDown size={12} className={all?'up':''}/></button>}</div>;
+  const label=useRef<HTMLSpanElement>(null);
+  const [clipped,setClipped]=useState(false);
+  useEffect(()=>{
+    const element=label.current;
+    if(!element||all)return;
+    const measure=()=>setClipped(element.scrollHeight>element.clientHeight+1);
+    const observer=new ResizeObserver(measure);
+    observer.observe(element);measure();
+    return ()=>observer.disconnect();
+  },[all,text]);
+  return <div className="task-text"><span ref={label} className={all?'':'clamped'}>{text}</span>
+    {(all||clipped)&&<button aria-expanded={all} onClick={()=>set(!all)}>{all?'收起':'展开'+noun}<ChevronDown size={12} className={all?'up':''}/></button>}</div>;
+}
+
+export const fileAction=(f:DetailFile)=>f.held?'暂存待复核':f.conflict?'存在冲突':f.before===null?'新建':'更新';
+
+// A worker can send a whole method for a one-line fix. Trim matching edges
+// in linear time, keeping the original snippets available on demand.
+function SnippetDiff({file:f}:{file:DetailFile}){
+  const [all,setAll]=useState(false);
+  const before=f.before===null?[]:f.before.split('\n'),after=f.after===''?[]:f.after.split('\n');
+  const clipped=[f.before,f.after].some(t=>t?.endsWith('…（截断）'));
+  const limit=clipped?0:Math.min(before.length,after.length);
+  let head=0,tail=0;
+  while(head<limit && before[head]===after[head])head++;
+  while(head+tail<limit && before.at(-1-tail)===after.at(-1-tail))tail++;
+  const context=(lines:string[])=>lines.length>0&&<pre className="unchanged">{lines.map(x=>'  '+x).join('\n')}</pre>;
+  const changed=(lines:string[],sign:string)=>lines.length>0&&<pre className={sign==='+'?'plus':'minus'}>{lines.map(x=>sign+' '+x).join('\n')}</pre>;
+  const action=f.held?'轮次未完成，不可直接执行':f.conflict?'存在备选改动，需核对':'改动预览 · 提交时未写入';
+  return <>
+    <div className="line flow-head">{action}<span className="push"/>
+      {!clipped&&f.after!==''&&<Copy text={f.after} name="复制新片段"/>}
+    </div>
+    {clipped&&<div className="issue">片段已截断，请在主代理中核对完整内容。</div>}
+    {(head>2||tail>2)&&<button aria-expanded={all} className="more-text context-toggle" onClick={()=>setAll(!all)}>
+      {all?'收起相同的行':'显示另外 '+(Math.max(0,head-2)+Math.max(0,tail-2))+' 行上下文'}<ChevronDown size={12} className={all?'up':''}/>
+    </button>}
+    {context(before.slice(all?0:Math.max(0,head-2),head))}
+    {changed(before.slice(head,before.length-tail),'−')}
+    {changed(after.slice(head,after.length-tail),'+')}
+    {context(before.slice(before.length-tail,all?undefined:before.length-tail+2))}
+  </>;
 }
 
 export function TrackFlow({row,running,elapsed,focus}:{row:DetailEntry;running:boolean;elapsed:number;focus:boolean}){
@@ -54,12 +97,10 @@ export function TrackFlow({row,running,elapsed,focus}:{row:DetailEntry;running:b
       <RichText text={full||focus?row.answer:row.answer.slice(0,520)}/>
       {row.answer.length>520&&!focus&&<button className="more-text" onClick={()=>showFull(!full)}>{full?'收起':'查看完整答复'}</button>}
     </div>}
-    {row.files.map((f,i)=><details key={f.path+i} className="diff">
+    {row.files.map((f,i)=><details key={f.path+i} className="diff" data-file-index={i}>
       <summary>{f.before===null?<FilePlus2 size={14}/>:<FilePenLine size={14}/>}<b>{f.path}</b>
-        <span className="push"/><small>{f.held?'暂存待复核':f.conflict?'存在冲突':f.before===null?'新建':'更新'}</small><ChevronDown size={13}/></summary>
-      <div className="line flow-head">{f.held?'轮次未完成，不可直接执行':'改动预览 · 提交时未写入'}<span className="push"/><Copy text={f.after}/></div>
-      {f.before!==null&&<pre className="minus">{f.before.split('\n').map(x=>'− '+x).join('\n')}</pre>}
-      <pre className="plus">{f.after.split('\n').map(x=>'+ '+x).join('\n')}</pre>
+        <span className="push"/><small className={f.conflict||f.held?'issue':''}>{fileAction(f)}</small><ChevronDown size={13}/></summary>
+      <SnippetDiff file={f}/>
     </details>)}
   </div>;
 }

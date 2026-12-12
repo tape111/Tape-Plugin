@@ -2,7 +2,8 @@ import { TAPE_VERSION } from '../shared/version';
 import { spawn } from 'node:child_process';
 import type { AgentId, ModelOption, RefreshInfo } from '../shared/types';
 import { parseCodexRateLimits, type CodexQuotaSnapshot } from './discovery';
-import { codexProfileOptions, engineRuntimeEnv } from './engine-profile';
+import { engineRuntimeEnv } from './engine-profile';
+import { codexRuntimeOptions } from './codex-runtime';
 
 type RecordData = Record<string,unknown>;
 function object(v:unknown):RecordData {
@@ -44,7 +45,7 @@ export async function queryCodexCatalog(exe:string,dataDir:string,signal?:AbortS
   const env=engineRuntimeEnv(dataDir,'codex',config);
   if(signal?.aborted)return {};
   return new Promise(resolve=>{
-    const child=spawn(exe,[...codexProfileOptions(config),'app-server','--listen','stdio://'],{
+    const child=spawn(exe,[...codexRuntimeOptions(config,dataDir),'app-server','--listen','stdio://'],{
       env,cwd:env.HOME,windowsHide:true,stdio:['pipe','pipe','ignore']
     });
     const result:CodexCatalog={};

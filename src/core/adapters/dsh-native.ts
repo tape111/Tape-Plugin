@@ -5,10 +5,10 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { DshEngineConfig } from '../../shared/types';
-import { dshPatchArgs, summarizeToolAction, type DshJobPayload } from './dsh-adapter';
+import { dshLaunchEnv, dshPatchArgs, summarizeToolAction, type DshJobPayload } from './dsh-adapter';
 import { checkWorkspacePath } from '../workspace-files';
 import { startLocalBrowserSignIn } from '../engine-browser-sign-in';
-import { engineProfileEnv, engineProfilePath, engineRuntimeEnv } from '../engine-profile';
+import { engineProfileEnv, engineProfilePath } from '../engine-profile';
 import { redactText } from '../log';
 import { nativeImageBlocks, wireObject, wireText } from '../native-turn';
 import { readToolHint, reviewToolHint, type WorkspaceToolEndpoint } from '../workspace-tool';
@@ -25,6 +25,7 @@ const permissionPatch = [
 ].join('\n');
 
 type DshNativeInput = Pick<DshJobPayload, 'cwd' | 'prompt' | 'model' | 'engineSessionId' | 'imagePaths'> & {
+  hostReview?: boolean;
   dshEffort?:'low'|'high';
   workspaceTool?: WorkspaceToolEndpoint;
   bindWorkspaceToolPause?: (pause?: (waiting: boolean) => void) => void;
@@ -58,7 +59,7 @@ export function buildDshNativeSpawnSpec(
   if (!existsSync(patchPath) || readFileSync(patchPath, 'utf8') !== contents) {
     writeFileSync(patchPath, contents, 'utf8');
   }
-  const env = engineRuntimeEnv(dataDir, 'dsh', config);
+  const env = dshLaunchEnv(config, dataDir, patches);
   if (input.workspaceTool) {
     env.TAPE_WORKSPACE_TOOL_URL = input.workspaceTool.url;
     env.TAPE_WORKSPACE_TOOL_AUTH = input.workspaceTool.headers.Authorization;
@@ -217,6 +218,8 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
   let ready = false;
   let done = false;
   let hasText = false;
+  let toolSeen = false;
+  let terminalText = '';
   let failure: string | undefined;
 
   async function prompt(text: string, requestId: string, mode: 'queue' | 'steer', images?: string[]) {
@@ -257,6 +260,8 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
     if (event.type === 'turn/start' && typeof data.turn === 'number') {
       turn = data.turn;
       toolNames.clear();
+      toolSeen = false;
+      terminalText = '';
       setReady(true);
     } else if (event.type === 'agent/inbox/spliced' && Array.isArray(data.inserted)) {
       for (const value of data.inserted) {
@@ -267,9 +272,10 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
     } else if (event.type === 'user/message' && turn !== undefined && (data.turn === undefined || data.turn === turn)) {
       const source = wireObject(data.source ?? message.source);
       releaseGuidance(wireText(source.rpcId));
-    } else if (event.type === 'assistant/message' && data.turn === turn) {
+    } else if (event.type === 'assistant/message' && turn !== undefined && data.turn === turn) {
       const text = blocksText(message.content, 'text');
       if (text) {
+        if (input.hostReview) terminalText += (terminalText ? '\n\n' : '') + text;
         io.emit({ type: 'native.text_delta', text: (hasText ? '\n\n' : '') + text });
         hasText = true;
       }
@@ -278,14 +284,16 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
       const model = wireObject(message.source).model;
       if (typeof model === 'string') io.emit({ type: 'native.routing', model });
       if (data.usage) io.emit({ type: 'status', usage: data.usage });
-    } else if (event.type === 'tool/call' && data.turn === turn) {
+    } else if (event.type === 'tool/call' && turn !== undefined && data.turn === turn) {
+      toolSeen = true;
+      terminalText = '';
       if (typeof data.name === 'string' && data.callId != null) {
         const path=/^(?:read|read_file|readfile|view_file)$/i.test(data.name)
           ? summarizeToolAction(data.name,data.arguments).filePaths?.[0] : undefined;
         toolNames.set(String(data.callId), {name:data.name,path});
       }
       io.emit({ type: 'tool_start', callId: data.callId, tool: data.name, input: data.arguments });
-    } else if (event.type === 'tool/result' && data.turn === turn) {
+    } else if (event.type === 'tool/result' && turn !== undefined && data.turn === turn) {
       const callId = message.toolCallId ?? data.callId;
       const started = toolNames.get(String(callId));
       const tool = started?.name;
@@ -295,13 +303,15 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
       // Some read failures arrive as a text envelope without isError.
       const failedRead = /^(?:read|read_file|readfile|view_file)$/i.test(tool ?? '') &&
         /^Error: cannot read "[^"\r\n]+": (?:not found|permission denied|access denied)\.?\s*$/i.test(result);
-      const checked=started?.path && result.trim() && !/^\s*(?:Error:|Permission denied|Access denied)/i.test(result)
+      const exitCode = meta.exitCode ?? meta.exit_code;
+      const failed = meta.isError === true || message.isError === true || failedRead ||
+        (typeof exitCode==='number' && exitCode!==0);
+      const checked=!failed && started?.path && result.trim() && !/^\s*(?:Error:|Permission denied|Access denied)/i.test(result)
         ? checkWorkspacePath(input.cwd,started.path) : undefined;
       io.emit({ type: 'tool_end', callId, tool, result: result.slice(-2400),
         ...(checked?.exists ? {nativeRead:true} : {}),
-        exitCode: meta.exitCode ?? meta.exit_code,
-        ...(meta.isError === true || message.isError === true || failedRead ? { error:true } : {}) });
-    } else if (event.type === 'turn/end' && data.turn === turn) {
+        exitCode, ...(failed ? { error:true } : {}) });
+    } else if (event.type === 'turn/end' && turn !== undefined && data.turn === turn) {
       setReady(false);
       const reason = wireObject(data.reason);
       const error = wireObject(reason.error);
@@ -312,6 +322,13 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
           : 'DeepSeek 拒绝账户认证。请核对 Tape 专用登录和当前请求目标。') : '',
         message || 'DeepSeek 轮次停止：' + (wireText(reason.kind) || 'error') + '（上游未返回错误详情）',
       ].filter(Boolean).join(' ');
+      if (input.hostReview && !failure) {
+        // DSH streams pre-tool discussion as ordinary assistant messages. Only a
+        // post-tool answer may unblock a dependent task or count as a Council vote.
+        if (toolNames.size) failure='DeepSeek 轮次结束时仍缺少工具回执。';
+        else if (!terminalText.trim()) failure=toolSeen ? 'DeepSeek 最后一次工具调用后没有返回最终答复。' : 'DeepSeek 未返回答复。';
+        else if (toolSeen) io.emit({type:'native.final_answer',text:terminalText});
+      }
       done = true;
       await Promise.all([...guidance.keys()].map((id) => settleAtTurnEnd(id)));
       io.finish(failure);

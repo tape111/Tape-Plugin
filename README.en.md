@@ -2,7 +2,7 @@
 
 Ask your current Codex session to coordinate independent reviews or a two-round discussion. Workers read the project and return evidence. The host handles decisions, approvals, edits and verification.
 
-**0.4.0 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
+**0.5.0 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
 
 **No Tape account or desktop installation is required.** Existing client authorizations, provider permissions, quotas and fees apply. Access to this private repository and its downloads requires GitHub permission.
 
@@ -10,7 +10,7 @@ Ask your current Codex session to coordinate independent reviews or a two-round 
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. The preview was tested on Windows x64.
 
-Install directly from this revision, or use `Tape-Plugin-0.4.0.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+Install directly from this revision, or use `Tape-Plugin-0.5.0.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path
@@ -32,19 +32,19 @@ If you used an earlier preview, first check the existing source with `codex plug
 
 Preview the same JSON with `--plan` before running it. This local check reports detected members, unavailable engines, excerpt sharing and the maximum number of worker invocations. Actual provider requests and charges can vary. A discussion needs two detected workers to start. The default time limit is 600 seconds. Set `timeoutSeconds` to an integer from 10 to 3600.
 
-For single or multi-worker runs in Codex Desktop, call `tape_panel` with the preflight `ticket` as the run ID before dispatch, then submit the same JSON once with `--workbench <ticket>`. Reuse of an existing track directory is refused. Never resubmit an ambiguous run. The host controls where the panel opens. The global `tape_open` entry shows up to 12 recent local runs. Switch between four layouts, focus a member, filter issues or compare both Council rounds.
+For single or multi-worker runs in Codex Desktop, call `tape_panel` with the preflight `ticket` as the run ID before dispatch, then submit the same JSON once with `--workbench <ticket>`. Reuse of an existing track directory is refused. Never resubmit an ambiguous run. The host controls where the panel opens. The global `tape_open` entry shows up to 12 recent local runs. Switch between four layouts, focus a member, filter issues or compare both Council rounds. Jump from the Lead file list to a diff and its sources, or select and copy excerpts from Council without another model call.
 
 The interactive `sidebar` file URL uses the same components in the right browser panel if the MCP panel is unavailable. The `tracks` file is a script-free alternative. No network listener is required. Only the host may act on an approved change.
 
 For an inline card call `tape_tracks` with the run ID. The detailed workbench saves bounded tasks, tool events, replies, file diffs and host receipts in temporary files (`details.json` and `sidebar.html`). The panel reads details through tool result `_meta`. Redaction is best effort. Use `--tracks` for a status-only view of sensitive work. The `board` snapshot, recent list and `tracks.html` contain only status data.
 
-Use `proposalFiles` for 1–8 exact project-relative change targets. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
+Use `proposalFiles` for 1–8 exact project-relative change targets. Give each worker its own subset of `proposalFiles`. An empty array disables submissions and omission inherits the global list. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
 
 The host reviews, integrates and tests within existing permissions. If a decision is needed, use `tape_confirm` once with the report's `confirmation.handle`. Supported MCP clients can return full, partial or no consent in one form. Encrypted action labels and digests are stored separately. Keep raw output private. Handles expire after 15 minutes and form requests time out after two minutes. Cancellation, timeout and refusal grant nothing. No tool applies edits or grants sandbox permissions. After verifying results, send `{"summary":"Work performed","checks":"Observed results"}` to `node $entry --record <runId>` once for a finished workbench. Refresh to see the receipt.
 
 ## Accounts, data and permissions
 
-The plugin uses locally authorized Codex CLI, Antigravity, DeepSeek Harness, OpenCode or Claude Code clients. Detection alone cannot verify account access. Clients may share native history, memory, plugins and quota. Selected providers may receive project context and Council or dependency excerpts. Confirm that sharing is allowed and leave credentials out of prompts.
+The plugin uses locally authorized Codex CLI, Antigravity, DeepSeek Harness, OpenCode or Claude Code clients. Detection alone cannot verify account access. Codex workers use ephemeral threads with native memory off. The host chat follows host settings. Stock DSH and Anti store sessions separately. Anti needs compatible system credentials and supports an explicit model and effort such as `low`. Check quota and incomplete tool receipts before relying on answers. Claude requests no session persistence or auto memory. OpenCode removes only the newly created session on completion. Interrupted runs may leave records. Custom profiles, caches, plugins and quota may be shared. Selected providers may receive project context and Council or dependency excerpts. Confirm that sharing is allowed and leave credentials out of prompts.
 
 Workers can report blocked actions. The host decides whether to request approval and perform any changes. The optional local HTML tracks page shows engine names, rounds and status. It refreshes every two seconds until completion and stays in the temporary directory. Stop, retry and drag controls are not available in this preview.
 

@@ -116,6 +116,8 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
       board.lanes.forEach((lane,i)=>{
         const source=lane.phases.length+'.'+(i+1);
         lane.changes=review?.changes.filter(c=>c.sources.includes(source)).length;
+        lane.conflicts=review?.changes.filter(c=>c.state==='conflict'&&c.sources.includes(source)).length;
+        lane.held=review?.held?.find(h=>h.source===source)?.changes.length;
         lane.rejected=review?.rejected.filter(r=>r.source===source).length;
         lane.submission=review?.nativeSources?.includes(source)?'native':review?.fallbackSources?.includes(source)?'fallback':undefined;
       });

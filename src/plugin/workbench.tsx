@@ -1,4 +1,4 @@
-import {useEffect, useState, type CSSProperties} from 'react';
+import {useEffect, useRef, useState, type CSSProperties} from 'react';
 import {ChevronDown, Columns2, Grid2X2, Maximize2, Minimize2, Rows2, ShieldCheck, Square,
   FileText, CircleAlert, GitBranch, Clock3, Layers, PanelTop, Check} from 'lucide-react';
 import {AgentIcon, AGENT_META} from '../renderer/components/AgentIcon';
@@ -6,8 +6,9 @@ import {TapeLogo} from '../renderer/components/TapeLogo';
 import {PHASE_LABEL,STANCE_META,formatDuration} from '../renderer/components/CouncilMeta';
 import {MiniReel, TrackProgressLine} from '../renderer/components/Reel';
 import {TaskSignal, trackSignal} from '../renderer/components/TaskSignal';
-import {seconds, type Board, type Phase} from './board';
-import {TaskText,TrackFlow} from './track-flow';
+import {names, seconds, type Board, type Phase} from './board';
+import {TaskText,TrackFlow,fileAction} from './track-flow';
+import {CouncilReview} from './council-review';
 import type {Details,DetailEntry} from './details';
 
 type Lane=Board['lanes'][number];
@@ -19,7 +20,7 @@ export const clock=(ms:number,date=false)=>new Date(ms).toLocaleString('zh-CN',{
   ...(date?{month:'2-digit',day:'2-digit'}:{}),hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
 export const modeName=(b:Board)=>b.mode==='lead'?'Lead 分工':'Council 议会';
 export const endLabel=(b:Board)=>endNames[b.end];
-const issue=(p:Phase)=>['failed','rate_limited','skipped','canceled'].includes(p.status);
+const issue=(p:Phase)=>['failed','rate_limited','skipped','canceled'].includes(p.status)||p.evidence==='partial'||p.evidence==='blocked';
 const phaseLabel=(council:boolean,i:number)=>council?(i===0?PHASE_LABEL.propose:PHASE_LABEL.critique):'成员任务';
 function outcome(p:Phase,l:Lane){
   if(p.status==='skipped')return l.dependsOn?.length?'前置任务未完成，跳过本轨':'未进入本轮评议';
@@ -29,6 +30,8 @@ function outcome(p:Phase,l:Lane){
   if(p.status==='rate_limited')return '额度受限，未取得有效答复';
   if(p.status==='canceled')return '任务已停止';
   if(p.status==='failed')return p.evidence==='blocked'?'操作受阻':'未取得完整答复';
+  if(p.evidence==='partial')return '仅收到部分答复';
+  if(p.evidence==='blocked')return '操作受阻';
   if(p.evidence==='verified')return '已取得读取回执';
   if(p.evidence==='reported')return '成员自述，无读取回执';
   return '已收到答复';
@@ -39,7 +42,8 @@ function State({phase:p,lane:l}:{phase:Phase;lane:Lane}){
 }
 const label=(l:Lane,i:number)=>'TRK '+String(i+1).padStart(2,'0')+' · '+AGENT_META[l.agent].short;
 const number=(n:number)=>n.toLocaleString('en-US');
-function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,elapsed}:{
+function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,elapsed,board,inspect}:{
+  board:Board;inspect:(member:number,round:number)=>void;
   row?:DetailEntry;elapsed:number;
   lane:Lane;index:number;round:number;focus:boolean;onFocus:()=>void;expanded:boolean;toggle:()=>void;council:boolean;
 }){
@@ -47,7 +51,8 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,
   const endRound=round===l.phases.length-1;
   const status=p.status==='waiting'?'queued':p.status==='skipped'?'canceled':p.status;
   const action=focus?'恢复多轨':'聚焦此轨';
-  return <section className={'wb-track-card agent-'+l.agent+' status-'+p.status} style={{'--track-accent':meta.colorVar} as CSSProperties}>
+  return <section className={'wb-track-card agent-'+l.agent+' status-'+p.status} data-lane={index} tabIndex={-1}
+    aria-label={label(l,index)} style={{'--track-accent':meta.colorVar} as CSSProperties}>
     <TrackProgressLine running={running}/>
     <header className="wb-track-head" onDoubleClick={e=>{if(!(e.target as Element).closest('button'))onFocus();}}>
       <span className="wb-track-engine"><AgentIcon agent={l.agent} size={15} animated={running}/>{meta.short}</span>
@@ -65,7 +70,11 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,
       {(!row||issue(p)||!running&&!row.answer)&&<span className={'note'+(issue(p)?' issue':'')}>{outcome(p,l)}</span>}
       {row?.model&&council&&<span className="note">{row.model}</span>}
     </button>
-    {!!l.dependsOn?.length&&<div className="dependencies"><GitBranch size={12}/>依赖 {l.dependsOn.map(n=>'TRK '+String(n).padStart(2,'0')).join('、')}</div>}
+    {!!l.dependsOn?.length&&<div className="dependencies"><GitBranch size={12}/>依赖 {l.dependsOn.map(n=>{
+      const upstream=board.lanes[n-1];
+      return <button key={n} className={issue(upstream.phases[0])?'issue':''}
+        onClick={()=>inspect(n-1,0)} title="查看前置任务">{label(upstream,n-1)} · {names[upstream.phases[0].status]}</button>;
+    })}</div>}
     {expanded&&<div className="detail">
       {l.phases.map((q,n)=><div key={n} className={'line'+(n===round?' selected':'')}>
         <span className="round-dot"/>{phaseLabel(council,n)}<span className="push"/><State phase={q} lane={l}/>
@@ -79,6 +88,8 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,
     <footer className="line"><span className="access">只读</span>
       {endRound&&!!l.changes&&<span className="positive">{l.submission==='native'?'工具提交':l.submission==='fallback'?'兼容导入':'建议'} · {l.changes} 项</span>}
       {endRound&&!!l.rejected&&<span className="issue">建议需复核</span>}
+      {endRound&&!!l.held&&<span className="issue">暂存 {l.held} 项</span>}
+      {endRound&&!!l.conflicts&&<span className="issue">冲突 {l.conflicts} 项</span>}
       <span className="push"/>{p.tokens!==undefined&&<code>{number(p.tokens)} tokens</code>}
     </footer>
   </section>;
@@ -89,6 +100,7 @@ function initial(key:string,local:boolean){
   return {};
 }
 export function Workbench({board:b,source,local,details}:{board:Board;source:string;local:boolean;details?:Details}){
+  const deck=useRef<HTMLDivElement>(null);
   const key='tape-v3-'+b.runId;
   const [saved]=useState(()=>initial(key,local));
   const [layout,setLayout]=useState<Layout>(layouts.find(x=>x[0]===saved?.layout)?.[0]??'stack');
@@ -107,15 +119,34 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
   const phases=b.lanes.flatMap(l=>l.phases);
   const returned=phases.filter(p=>p.status==='completed').length;
   const total=phases.reduce((n,p)=>n+(p.tokens??0),0);
-  const errors=b.lanes.filter(l=>l.phases.some(issue)||l.rejected).length;
+  const files=b.lanes.flatMap((lane,i)=>lane.phases.flatMap((_,r)=>
+    details?.entries[(r+1)+'.'+(i+1)]?.files.map((file,j)=>({file,i,r,j}))??[]));
+  const held=Math.max(files.filter(f=>f.file.held).length,b.lanes.reduce((n,l)=>n+(l.held??0),0));
+  const requiresAttention=(lane:Lane,i:number)=>!!lane.rejected||!!lane.held||!!lane.conflicts||lane.phases.some(issue)||
+    files.some(f=>f.i===i&&(f.file.conflict||f.file.held));
+  const errors=b.lanes.filter(requiresAttention).length;
   const filtered=!!(errors&&onlyIssues);
-  const indices=b.lanes.map((_,i)=>i).filter(i=>!filtered||b.lanes[i].phases.some(issue)||b.lanes[i].rejected);
+  const indices=b.lanes.map((_,i)=>i).filter(i=>!filtered||requiresAttention(b.lanes[i],i));
   const active=indices.includes(single)?single:indices[0];
   const selected=focused!==undefined&&indices.includes(focused)?focused:undefined;
   const visible=selected!==undefined?[selected]:layout==='single'?[active]:indices;
   const running=b.end==='running';
-  const approval=b.proposals?b.proposals+' 项修改建议':b.rejected?'建议需复核':running?'等待成员回执':'本轮无修改建议';
-  const showIssue=b.conflicts>0||b.rejected>0;
+  const approval=b.proposals?b.proposals+' 项修改建议':b.rejected||held?'建议需复核':running?'等待成员回执':'本轮无修改建议';
+  const showIssue=b.conflicts>0||b.rejected>0||held>0;
+  const inspect=(member:number,phase:number,fileIndex?:number)=>{
+    filter(false);
+    if(council)setChosen(phase);
+    if(layout==='single')pick(member);
+    if(focused!==undefined)focus(member);
+    requestAnimationFrame(()=>{
+      const lane=deck.current?.querySelector<HTMLElement>('[data-lane="'+member+'"]');
+      const file=fileIndex===undefined?null:lane?.querySelector<HTMLDetailsElement>('[data-file-index="'+fileIndex+'"]');
+      if(file)file.open=true;
+      const target=file?.querySelector('summary')??lane;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'start'});
+    });
+  };
   return <div className="wb-tracks">
     <div className="toolbar">
       <span className="group" role="group" aria-label="磁带轨排布">{layouts.map(([value,text,Icon])=>
@@ -133,12 +164,22 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
       </button>
       {details&&<TaskText text={details.task}/>}
       {details?.host&&<div className="host-result">
-        <b>主代理回执</b><TaskText text={details.host.summary}/>
-        {details.host.checks&&<div className="host-checks"><Check size={13}/>{details.host.checks}</div>}
+        <b>主代理回执</b><TaskText text={details.host.summary} noun="回执"/>
+        {details.host.checks&&<div className="host-checks"><FileText size={13}/>{details.host.checks}</div>}
       </div>}
       <div className="line counts"><span>回执 <b>{returned} / {phases.length}</b></span>
         {!!total&&<code>{number(total)} tokens</code>}<span className="push"/><span>{b.lanes.length} 位成员</span></div>
       <div className="rail">{phases.map((p,i)=><i key={i} className={p.status}/>)}</div>
+      {!!files.length&&<details className="file-index">
+        <summary className="line"><FileText size={13}/>文件改动 <b>{new Set(files.map(f=>f.file.path)).size}</b>
+          <span className="push"/>{!!held&&<span className="issue">暂存 {held}</span>}
+          {!!b.conflicts&&<span className="issue">冲突 {b.conflicts}</span>}<ChevronDown size={13}/></summary>
+        {files.map(({file:f,i,r,j})=><button className="line" key={i+'-'+r+'-'+j} onClick={()=>inspect(i,r,j)}>
+          <span className="index">{label(b.lanes[i],i)}</span>
+          <span className="file-path">{f.path}</span>
+          <span className={f.held||f.conflict?'issue':'positive'}>{fileAction(f)}</span>
+        </button>)}
+      </details>}
       {summary&&<div className="detail">
         <div className="line">读取有回执 {phases.filter(p=>p.evidence==='verified').length} · 仅自述 {phases.filter(p=>p.evidence==='reported').length}</div>
         <div className="line">用量已报 {phases.filter(p=>p.tokens!==undefined).length} / {phases.length} · 跳过 {phases.filter(p=>p.status==='skipped').length}</div>
@@ -161,7 +202,9 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
           {l.phases.map((p,n)=><td key={n}><State phase={p} lane={l}/></td>)}
           <td>{l.phases[1].stance?<span className={'stance '+l.phases[1].stance}>{votes[l.phases[1].stance].label}</span>:'—'}</td>
         </tr>)}</tbody>
-      </table><small>只统计明确表态，未表态不计入赞成。</small></div>}
+      </table><small>只统计明确表态，未表态不计入赞成。</small>
+        {details&&<CouncilReview board={b} details={details} inspect={inspect}/>}
+      </div>}
       {b.lanes.every(l=>l.phases[1].status==='skipped')&&<p className="warning">本轮未进行交叉质询。</p>}
     </section>}
     <div className="line section-title"><Layers size={13}/>{council?'议会成员':'子轨道'}<span className="push"/>
@@ -169,16 +212,17 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
     </div>
     {layout==='single'&&selected===undefined&&<div className="subtabs">{indices.map(i=>
       <button key={i} aria-pressed={i===active} onClick={()=>pick(i)}><AgentIcon agent={b.lanes[i].agent} size={13}/>{label(b.lanes[i],i)}</button>)}</div>}
-    <div className={'wb-track-grid '+(selected===undefined?layout:'focused')}>
+    <div className={'wb-track-grid '+(selected===undefined?layout:'focused')} ref={deck}>
       {visible.map(i=><LaneCard key={i} lane={b.lanes[i]} index={i} round={round} focus={selected===i}
+        board={b} inspect={inspect}
         row={details?.entries[(round+1)+'.'+(i+1)]} elapsed={b.elapsed}
         onFocus={()=>focus(selected===i?undefined:i)} expanded={opened.includes(i)}
         toggle={()=>expand(old=>old.includes(i)?old.filter(n=>n!==i):[...old,i])} council={council}/>)}
     </div>
     <section className={'approval-dock'+(showIssue?' caution':'')}>
       <div className="line"><ShieldCheck size={16}/><b>主代理审批</b><span className="push"/>{approval}</div>
-      {showIssue&&<div className="issue">{[b.conflicts&&('冲突 '+b.conflicts+' 项'),b.rejected&&('未通过 '+b.rejected+' 份')].filter(Boolean).join(' · ')}</div>}
-      <p>{details?.host?'本轮结果见主轨。成员回执与主代理执行结果分开记录。':showIssue?'冲突或未通过校验的操作不会自动提交审批。':b.proposals?'主代理核对范围，需要确认时合并为一张表单。':'子模型只读。执行结果以主代理回执为准。'}</p>
+      {showIssue&&<div className="issue">{[b.conflicts&&('冲突 '+b.conflicts+' 项'),b.rejected&&('未通过 '+b.rejected+' 份'),held&&('暂存 '+held+' 项')].filter(Boolean).join(' · ')}</div>}
+      <p>{details?.host?'本轮结果见主轨。成员回执与主代理执行结果分开记录。':showIssue?'冲突、暂存或未通过校验的操作不会自动提交审批。':b.proposals?'主代理核对范围，需要确认时合并为一张表单。':'子模型只读。执行结果以主代理回执为准。'}</p>
     </section>
     <footer className="line status"><PanelTop size={12}/>{source}<span className="push"/><Clock3 size={11}/>{clock(b.updated)}{!running&&<Check size={12}/>}</footer>
   </div>;

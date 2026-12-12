@@ -1,3 +1,6 @@
+export { buildAntiAcpArgs } from '../src/core/adapters/anti-adapter';
+export { antigravityNativeTurn } from '../src/core/native-turn';
+export { dshNativeTurn } from '../src/core/adapters/dsh-native';
 export { sealBatch,openBatch,selectionForm } from '../src/plugin/confirmation';
 export { hostRequests } from '../src/core/host-requests';
 export { WorkspaceToolHost } from '../src/core/workspace-tool';

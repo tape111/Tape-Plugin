@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { engineProfilePath } from '../engine-profile';
 import type { AntiEngineConfig, ModelOption, QuotaLine, TokenUsage, ToolEventMeta } from '../../shared/types';
 import { reportEngineRouting, type BaseJobPayload, type ReportedRouting, type RunnerState, type SpawnSpec } from '../runner';
 import type { JobStore } from '../job-store';
@@ -27,6 +29,19 @@ export const ANTI_MODEL_EFFORT_SUFFIX_RE = /-(minimal|low|medium|high|xhigh|max)
 
 export function isAgyExecutable(path: string): boolean {
   return /(?:^|[\\/])agy(?:\.exe)?$/i.test(path);
+}
+
+/** ACP uses USERPROFILE/.gemini even when GEMINI_CLI_HOME is set. Keep the
+ * ordinary OS login backend, but route both ACP and its worker to a Tape root.
+ * --app-data-dir is a relative subdirectory, not an absolute path on Windows. */
+export function buildAntiAcpArgs(config: Pick<AntiEngineConfig, 'connectionMode'>, dataDir: string): string[] {
+  const args = ['acp', '--sandbox'];
+  if (config.connectionMode === 'local') {
+    const root = join(engineProfilePath(dataDir, 'anti'), 'local-runtime', '.gemini');
+    mkdirSync(root, { recursive: true });
+    args.push('--process-per-session', '--gemini-dir', root, '--disable-telemetry');
+  }
+  return args;
 }
 
 export function supportsIsolatedAgy(version: string): boolean {

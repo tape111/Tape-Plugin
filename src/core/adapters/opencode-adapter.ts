@@ -107,7 +107,7 @@ export function openCodeCatalog(output: { code: number; stdout: string }): Model
     .filter(id => /^[\w.-]+\/[\w./:+-]+$/.test(id)).map(id => ({ id, label: id }));
 }
 
-export function openCodeNativeTurn(io: NativeTurnIO, input: OpenCodeTurn) {
+export function openCodeNativeTurn(io: NativeTurnIO, input: OpenCodeTurn, temporary = false) {
   return jsonRpcTurn(io, (rpc) => {
     let sessionId = '';
     let prompting = false;
@@ -118,25 +118,36 @@ export function openCodeNativeTurn(io: NativeTurnIO, input: OpenCodeTurn) {
     const updateWaiting = () => io.waitingForApproval?.(pendingPermissions > 0 || waitingForWorkspaceTool);
     const toolUpdates = new Map<string, WireObject>();
     const receipts = new Map<string, PermissionReceipt[]>();
-    return {
-      async start() {
+    const run = async () => {
+        if (temporary && input.sessionId != null) throw new Error('OpenCode 本机临时任务不允许使用旧会话。');
         const capabilities = await initialize(rpc);
+        const removal = wireObject(capabilities.sessionCapabilities).delete;
+        if (temporary && (!removal || typeof removal !== 'object' || Array.isArray(removal))) {
+          throw new Error('OpenCode 未声明 ACP session/delete 能力，尚未发送任务。请更新 OpenCode 或使用 Tape 独立账户。');
+        }
         const options = { cwd: input.cwd, mcpServers: acpWorkspaceTools(input.workspaceTool, capabilities) };
         if (options.mcpServers.length) input.bindWorkspaceToolPause?.((waiting) => {
           waitingForWorkspaceTool = waiting;
           updateWaiting();
         });
         const resume = wireObject(capabilities.sessionCapabilities).resume;
-        if (input.sessionId && !resume && capabilities.loadSession !== true) {
+        if (!temporary && input.sessionId && !resume && capabilities.loadSession !== true) {
           throw new Error('OpenCode cannot resume this session with the available ACP capabilities');
         }
-        if (input.sessionId) sessionId = input.sessionId;
-        const session = await rpc.call(input.sessionId
-          ? resume ? 'session/resume' : 'session/load' : 'session/new',
-        input.sessionId ? { ...options, sessionId } : options);
+        if (!temporary && input.sessionId) sessionId = input.sessionId;
+        const session = temporary
+          ? await rpc.call('session/new', options).catch(() => {
+            throw new Error('OpenCode 新会话创建未获确认，可能残留空会话。未发送任务，未尝试删除。');
+          })
+          : await rpc.call(input.sessionId ? resume ? 'session/resume' : 'session/load' : 'session/new',
+            input.sessionId ? { ...options, sessionId } : options);
+        if (temporary && (!/^ses_[a-zA-Z0-9]{26}$/.test(wireText(session.sessionId)) ||
+            'session_id' in session || 'id' in session)) {
+          throw new Error('OpenCode 未返回唯一有效的新会话标识，可能残留空会话。未发送任务，未尝试删除。');
+        }
         sessionId = wireText(session.sessionId) || sessionId;
         if (!sessionId) throw new Error('OpenCode did not return a session ID');
-        io.emit({ type: 'native.session', sessionId });
+        if (!temporary) io.emit({ type: 'native.session', sessionId });
         const modelOption = configOptions(session)
           .find((option) => option.category === 'model' || option.id === 'model');
         const legacy = wireObject(session.models);
@@ -209,10 +220,30 @@ export function openCodeNativeTurn(io: NativeTurnIO, input: OpenCodeTurn) {
         if (stopReason === 'cancelled' && permissionStopped) {
           if (!hasText) io.emit({ type: 'native.text_delta', text: permissionStopped === 'deny'
             ? 'OpenCode 工具未获批准，本轮已停止。' : 'OpenCode 工具审批已取消，本轮已停止。' });
-          rpc.finish();
-        } else {
-          rpc.finish(['end_turn', 'max_tokens'].includes(stopReason) ? undefined : 'OpenCode stopped: ' + stopReason);
+          return;
         }
+        if (!['end_turn', 'max_tokens'].includes(stopReason)) throw new Error('OpenCode stopped: ' + stopReason);
+    };
+    let started = false;
+    return {
+      async start() {
+        if (started) return;
+        started = true;
+        let failure: string | undefined;
+        try { await run(); }
+        catch (error) { failure = error instanceof Error ? error.message : 'OpenCode 执行失败'; }
+        prompting = false;
+        // Only this connection's validated session/new result can reach here.
+        // Do not enumerate sessions or try another ID on timeout or failure.
+        if (temporary && sessionId) {
+          try {
+            const receipt = await rpc.call('session/delete', { sessionId }, 5000);
+            if (Object.keys(receipt).length) throw new Error('Unexpected delete receipt');
+          } catch {
+            failure = [failure, 'OpenCode 未确认清理本次临时会话，原生历史可能残留。'].filter(Boolean).join(' ');
+          }
+        }
+        rpc.finish(failure);
       },
       async steer() {
         throw new Error('OpenCode follow-ups are sent after the current turn');
@@ -344,9 +375,10 @@ export function openCodeProcess(config: OpenCodeEngineConfig, dataDir: string, a
 
 export function buildOpenCodeSpawnSpec(config: OpenCodeEngineConfig, input: OpenCodeTurn, dataDir: string): SpawnSpec {
   if (!config.enabled) throw new Error('OpenCode is disabled');
+  const temporary = config.connectionMode === 'local';
   return { ...openCodeProcess(config, dataDir, Boolean(input.onPermission), Boolean(input.workspaceTool)),
     cwd: input.cwd,
-    nativeTurn: (io) => openCodeNativeTurn(io, input) };
+    nativeTurn: (io) => openCodeNativeTurn(io, input, temporary) };
 }
 
 export function startOpenCodeBrowserSignIn(config: OpenCodeEngineConfig, dataDir: string) {

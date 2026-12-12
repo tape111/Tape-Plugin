@@ -57,6 +57,7 @@ export function buildClaudeSpawnSpec(config: ManagedCliEngineConfig, input: Clau
   const env = engineRuntimeEnv(dataDir, 'claude', config);
   if (!local) env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY?.trim();
   env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';
+  if (local) env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
 
   // Earlier releases of bare mode still start background features.
   const verified = spawnSync(command, ['--version'], {
@@ -68,7 +69,7 @@ export function buildClaudeSpawnSpec(config: ManagedCliEngineConfig, input: Clau
   const endpoint = input.workspaceTool;
   const mcpServers = endpoint ? { tape: { type: endpoint.type, url: endpoint.url, headers: endpoint.headers } } : {};
   const args = [
-    ...(!local ? ['--bare'] : []), '--restricted', '--print', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
+    ...(local ? ['--no-session-persistence'] : ['--bare']), '--restricted', '--print', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
     '--include-partial-messages', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers }),
     '--tools', READ_TOOLS, '--allowedTools', input.workspaceTool ? READ_TOOLS + ',' + WORKSPACE_TOOL : READ_TOOLS,
     ...(!input.workspaceTool ? ['--disallowedTools', 'mcp__*'] : []),
@@ -79,7 +80,7 @@ export function buildClaudeSpawnSpec(config: ManagedCliEngineConfig, input: Clau
     if (!/^[a-z0-9][a-z0-9._:-]{0,159}$/i.test(model)) throw new Error('无效的 Claude 模型标识。');
     args.push('--model', model);
   }
-  if (input.sessionId) {
+  if (!local && input.sessionId) {
     if (!isClaudeSessionId(input.sessionId)) throw new Error('无效的 Claude 会话标识。');
     args.push('--resume', input.sessionId);
   }

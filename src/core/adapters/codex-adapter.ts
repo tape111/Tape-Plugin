@@ -102,12 +102,13 @@ export function buildCodexSpawnSpec(
   const outFile = resolve(jobsDir, jobId, 'codex-last.txt');
   const model = payload.model || config.defaultModel;
   const sandbox = payload.sandbox ?? config.defaultSandbox;
-  const threadId = payload.engineSessionId;
+  const threadId = config.connectionMode === 'local' ? null : payload.engineSessionId;
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
 
   // These options belong to `exec` and must precede its `resume` subcommand.
   const args = ['exec', '--sandbox', sandbox, '-C', payload.cwd];
+  if (config.connectionMode === 'local') args.push('--ephemeral');
   const reasoningEffort =
     payload.reasoningEffort !== undefined
       ? payload.reasoningEffort

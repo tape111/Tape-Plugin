@@ -9,7 +9,7 @@ export type Phase = { status: keyof typeof names; ms: number; evidence?: 'verifi
 export type Board = {
   runId: string; mode: 'lead' | 'discussion'; updated: number; elapsed: number;
   end: 'running' | 'completed' | 'partial' | 'failed' | 'canceled' | 'timeout';
-  lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number; submission?:'native'|'fallback'}[];
+  lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number; held?:number; conflicts?:number; submission?:'native'|'fallback'}[];
   proposals: number; conflicts: number; rejected: number;
 };
 
@@ -47,6 +47,7 @@ export function render(b: Board) {
   const next = b.mode === 'discussion';
   const all = b.lanes.flatMap(l => l.phases);
   const count = (s: Phase['status']) => all.filter(p=>p.status===s).length;
+  const held = b.lanes.reduce((n,l)=>n+(l.held??0),0);
   const head = { running:'协作进行中', completed:'已收齐回执', partial:'部分结果可用', canceled:'协作已停止', timeout:'已到时间上限', failed:'未收到有效结果' };
   const stale = b.end === 'running' && Date.now() - b.updated > 15000;
   const evidence = {verified:'有读取回执', reported:'模型自述', partial:'部分完成', blocked:'受阻'};
@@ -56,6 +57,7 @@ export function render(b: Board) {
     count('skipped') ? '已跳过 '+count('skipped')+' 项未满足条件的任务。' : '',
     b.proposals ? '待主代理审阅 '+b.proposals+' 项修改'+(b.conflicts ? '，含 '+b.conflicts+' 项冲突' : '')+'。尚未写入。' : '',
     b.rejected ? b.rejected+' 份建议未通过原文或范围检查。' : '',
+    held ? held+' 项草稿暂存待复核。' : '',
   ].filter(Boolean);
   return `<header><span class="logo"><i></i>TAPE</span><span>${next?'两轮讨论':'分工检查'} · ${b.lanes.length} 位成员</span></header>
     <div class="title"><h1>${stale?'等待状态更新':head[b.end]}</h1><div class="meta">已返回 ${count('completed')} / ${all.length}<time>${seconds(b.elapsed)}</time></div></div>

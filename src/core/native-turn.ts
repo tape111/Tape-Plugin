@@ -9,11 +9,13 @@ import { isCodexModelResumeNotice } from './adapters/rate-limit';
 import { isCodexThreadLockConflict } from './adapters/codex-adapter';
 import { isInsideWorkspace } from './workspace-edits';
 import { describeWorkspaceRead, workspaceReadFacts } from './workspace-read';
+import { checkWorkspacePath } from './workspace-files';
 import { redactText } from './log';
 import { acpWorkspaceTools, readTool, reviewTool, reviewToolHint, readToolHint, type WorkspaceToolEndpoint } from './workspace-tool';
 
 export type WireObject = Record<string, unknown>;
 type PendingRequest = {
+  requireDeleteReceipt: boolean;
   resolve: (value: WireObject) => void;
   reject: (error: Error) => void;
   timer?: ReturnType<typeof setTimeout>;
@@ -71,7 +73,7 @@ export function jsonRpcTurn(io: NativeTurnIO, configure: (rpc: {
       pending.delete(id);
       reject(new Error('引擎未在等待时间内确认 ' + method));
     }, deadline) : undefined;
-    pending.set(id, { resolve, reject, timer });
+    pending.set(id, { resolve, reject, timer, requireDeleteReceipt: method === 'session/delete' });
     try {
       io.write({ jsonrpc: '2.0', id, method, params });
     } catch (error) {
@@ -122,7 +124,12 @@ export function jsonRpcTurn(io: NativeTurnIO, configure: (rpc: {
           const error = wireObject(message.error);
           request.reject(new RpcResponseError(wireText(error.message) || '引擎拒绝了请求', error.code));
         }
-        else request.resolve(wireObject(message.result));
+        // An ACP session/delete acknowledgement is an actual object. Do not
+        // normalize a missing, null or scalar deletion response to success.
+        else if (request.requireDeleteReceipt && (message.jsonrpc !== '2.0' || 'error' in message ||
+          !message.result || typeof message.result !== 'object' || Array.isArray(message.result))) {
+          request.reject(new Error('OpenCode 未确认清理临时会话。'));
+        } else request.resolve(wireObject(message.result));
       }
     },
     async steer(text, requestId, imagePaths) {
@@ -262,6 +269,10 @@ export function codexNativeTurn(io: NativeTurnIO, input: CodexTurn): NativeTurnC
           throw error;
         }
         threadId = wireText(wireObject(opened.thread).id);
+        if (input.ephemeral && !input.threadId && wireObject(opened.thread).ephemeral !== true) {
+          // Never send the user's prompt when a legacy host ignored the request.
+          throw new Error('Codex 未确认临时会话，已在发送任务前停止。请更新 Codex CLI。');
+        }
         if (!threadId || opened.approvalPolicy !== approvalPolicy || wireObject(opened.sandbox).type !== sandboxPolicy.type ||
           (sandbox !== 'danger-full-access' && wireObject(opened.sandbox).networkAccess === true)) {
           throw new Error('Codex 未确认 Tape 的运行权限');
@@ -441,6 +452,8 @@ export function codexNativeTurn(io: NativeTurnIO, input: CodexTurn): NativeTurnC
 interface AcpTurn {
   cwd: string;
   prompt: string;
+  /** A budgeted, single-prompt review, with no hidden operation follow-ups. */
+  hostReview?: boolean;
   sessionId?: string | null;
   model?: string;
   effort?: string;
@@ -469,6 +482,8 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
     let outstandingGuidance = 0;
     let turnError: string | undefined;
     let assistantText: string | undefined = '';
+    let answerAfterTools = '';
+    let toolSeen = false;
     let unansweredPolicyFailure = false;
     let workspaceMcpRegistered = false;
     let blockedRead: { id: string; command: string } | undefined;
@@ -477,8 +492,10 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
     const commandReceipts: Array<{ command: string; status: 'completed' | 'failed' | 'unknown'; result: string | NonNullable<ReturnType<typeof workspaceReadFacts>> }> = [];
     const toolTitles = new Map<string, string>();
     const toolInputs = new Map<string, WireObject>();
+    const readTargets = new Map<string,string>();
     const recordRead = (id: string, command: string, directory: string) => {
-      if (!id || forwardedTools.has(id) || forwardedTools.size >= 5) return false;
+      // A recovered shell read needs an additional billable ACP prompt to deliver its result.
+      if (input.hostReview || !id || forwardedTools.has(id) || forwardedTools.size >= 5) return false;
       const result = workspaceReadFacts(command, input.cwd, directory, input.protectedDirectory);
       if (!result) return false;
       forwardedTools.add(id);
@@ -503,11 +520,18 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
       if (!originalFinished || outstandingGuidance !== 0) return;
       // ACP can stream this provider banner as an ordinary message and then return end_turn.
       // Match the complete banner so a reply quoting the error stays a normal reply.
-      const notice = assistantText?.trim();
+      const notice = input.hostReview ? answerAfterTools.trim() : assistantText?.trim();
       const serviceFailure = providerFailure(notice);
       if (serviceFailure) {
         rpc.finish(serviceFailure);
         return;
+      }
+      if (input.hostReview && !turnError && !unansweredPolicyFailure) {
+        if (!answerAfterTools.trim()) {
+          rpc.finish(toolSeen ? 'Antigravity 最后一次工具调用后没有返回最终答复。' : 'Antigravity 未返回答复。');
+          return;
+        }
+        if (toolSeen) io.emit({type:'native.final_answer',text:answerAfterTools});
       }
       rpc.finish(turnError ?? (unansweredPolicyFailure
         ? `Antigravity 权限被拦截${blockedRead ? `。操作：${redactText(blockedRead.command).slice(0, 500)}` : ''}。Tape 的只读策略未授权此原生工具操作，之后未收到处理结果。` : undefined));
@@ -539,21 +563,37 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
         sessionId = wireText(session.sessionId) || input.sessionId || '';
         if (!sessionId) throw new Error('Antigravity 未返回会话标识');
         workspaceMcpRegistered = options.mcpServers.length > 0;
-        await rpc.call('session/set_config_option', { sessionId, configId: 'mode', value: 'plan' });
+        const mode = await rpc.call('session/set_config_option', { sessionId, configId: 'mode', value: 'plan' });
+        // ACP may expose separate model/effort selectors, or just complete variants.
+        // Config IDs can change after selecting a model. Never silently drop an explicit effort.
+        const selector = (source: WireObject, category: string) => Array.isArray(source.configOptions)
+          ? source.configOptions.map(wireObject).find(o => o.id === category || o.category === category) : undefined;
+        const values = (option?: WireObject) => Array.isArray(option?.options)
+          ? option.options.map(o => wireText(wireObject(o).value)).filter(Boolean) : [];
+        const modelSelector = selector(mode,'model') ?? selector(session,'model');
+        const models = values(modelSelector);
+        let selected:WireObject = {};
+        let effort:string|undefined = input.effort;
         if (input.model) {
-          const model = input.model.replace(/-(?:minimal|low|medium|high|xhigh|max)$/i, '');
-          const effort = input.model.slice(model.length + 1) || input.effort;
-          const config = Array.isArray(session.configOptions) ? session.configOptions.map(wireObject) : [];
-          const modelOption = config.find((option) => option.id === 'model');
-          const supported = Array.isArray(modelOption?.options) && modelOption.options.some((option) => wireObject(option).value === model);
-          if (supported) {
-            await rpc.call('session/set_config_option', { sessionId, configId: 'model', value: model });
-            if (effort) await rpc.call('session/set_config_option', { sessionId, configId: 'thought_level', value: effort });
+          const base = input.model.replace(/-(?:minimal|low|medium|high|xhigh|max)$/i, '');
+          const suffix = input.model.slice(base.length+1).toLowerCase();
+          effort = suffix || effort;
+          const variant = effort && base+'-'+effort;
+          if (variant && models.includes(variant)) {
+            selected = await rpc.call('session/set_config_option', { sessionId, configId: wireText(modelSelector?.id)||'model', value:variant });
+            effort = undefined;
+          } else if (models.includes(base)) {
+            selected = await rpc.call('session/set_config_option', { sessionId, configId: wireText(modelSelector?.id)||'model', value:base });
           } else {
-            await rpc.call('session/set_model', { sessionId, modelId: input.model });
+            selected = await rpc.call('session/set_model', { sessionId, modelId: input.model });
+            if (suffix) effort = undefined;
           }
-        } else if (input.effort) {
-          await rpc.call('session/set_config_option', { sessionId, configId: 'thought_level', value: input.effort });
+        }
+        if (effort) {
+          const option = selector(selected,'thought_level') ?? selector(mode,'thought_level') ?? selector(session,'thought_level');
+          const levels = values(option);
+          if (levels.length && !levels.includes(effort)) throw Error('Antigravity 当前模型不支持强度 '+effort+'，未发起推理。');
+          await rpc.call('session/set_config_option', { sessionId, configId: wireText(option?.id)||'thought_level', value:effort });
         }
         io.emit({ type: 'native.session', sessionId });
         const prompt = options.mcpServers.length
@@ -562,7 +602,7 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
           : input.prompt;
         let result = await callPrompt(prompt, 0, input.imagePaths);
         let usedMcpFallback = false;
-        for (let step = 0; step < 6 && result.stopReason === 'end_turn' && outstandingGuidance === 0; step++) {
+        for (let step = 0; !input.hostReview && step < 6 && result.stopReason === 'end_turn' && outstandingGuidance === 0; step++) {
           if (commandReceipts.length) {
             result = await callPrompt(nextReceiptPrompt(), 0);
           } else if (!usedMcpFallback && unansweredPolicyFailure &&
@@ -576,8 +616,9 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
           } else break;
         }
         originalFinished = true;
-        if (outstandingGuidance === 0 && result.stopReason !== 'end_turn' && result.stopReason !== 'max_tokens') {
-          turnError = 'Antigravity 停止：' + wireText(result.stopReason);
+        if (outstandingGuidance === 0 && result.stopReason !== 'end_turn' && (input.hostReview || result.stopReason !== 'max_tokens')) {
+          turnError = result.stopReason==='max_tokens' ? 'Antigravity 输出被截断（max_tokens），未收到完整答复。'
+            : 'Antigravity 停止：' + (wireText(result.stopReason)||'缺少结束原因');
         }
         complete();
       },
@@ -606,6 +647,7 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
         if (kind === 'user_message_chunk' || kind === 'agent_message_chunk' || kind === 'agent_thought_chunk' || kind === 'tool_call') rpc.ready();
         if (kind === 'agent_message_chunk') {
           const text = wireText(wireObject(update.content).text);
+          if (input.hostReview) answerAfterTools += text;
           if (assistantText !== undefined) {
             assistantText = assistantText.length + text.length <= 512 ? assistantText + text : undefined;
           }
@@ -614,10 +656,20 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
         }
         if (kind === 'agent_thought_chunk') io.emit({ type: 'native.thinking_delta', text: wireObject(update.content).text });
         if (kind === 'tool_call' || kind === 'tool_call_update') {
+          if (input.hostReview && kind === 'tool_call') {
+            toolSeen = true;
+            answerAfterTools = '';
+          }
           const id = wireText(update.toolCallId);
           const title = wireText(update.title);
           if (id && title) toolTitles.set(id, title);
           if (id && update.rawInput) toolInputs.set(id, { ...toolInputs.get(id), ...wireObject(update.rawInput) });
+          if (id && input.hostReview && kind === 'tool_call') {
+            readTargets.delete(id);
+            const raw = wireObject(update.rawInput);
+            const path = wireText(raw.path ?? raw.file_path ?? raw.AbsolutePath);
+            if (update.kind === 'read' && path) readTargets.set(id, path);
+          }
           const detail = wireText(update.rawOutput) || wireText(wireObject(update.rawOutput).error);
           if (forwardedTools.has(id)) return;
           const deniedByTape = update.status === 'failed' && (rejectedTools.has(id) ||
@@ -630,8 +682,20 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
             unansweredPolicyFailure = true;
             blockedRead = command ? { id, command } : undefined;
           }
+          // A title or a claimed successful read is insufficient. Require a matching
+          // read event, actual output, a successful result and an existing safe path.
+          const target = readTargets.get(id);
+          if (target && (update.status==='completed'||update.status==='failed')) {
+            readTargets.delete(id);
+            const output = wireText(update.rawOutput);
+            if (update.status==='completed' && (!update.kind||update.kind==='read') &&
+                !rejectedTools.has(id) && output.trim() && !/^\s*(?:Error:|Permission denied|Access denied)/i.test(output) &&
+                checkWorkspacePath(input.cwd,target,input.protectedDirectory)?.exists) {
+              input.onVerifiedRead?.(id,'Antigravity 返回了工作区文件读取结果。');
+            }
+          }
           io.emit({
-            type: 'native.tool', id: update.toolCallId, label: update.title ?? update.kind,
+            type: 'native.tool', id: update.toolCallId, label: update.title ?? toolTitles.get(id) ?? update.kind,
             detail: deniedByTape ? 'Tape 的只读策略拒绝了这项工具操作。' : detail ? detail.slice(-2400) : undefined,
             status: update.status === 'failed' ? 'error' : update.status === 'completed' ? 'done' : 'running',
           });

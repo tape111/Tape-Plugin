@@ -48,6 +48,11 @@ function accept(raw:unknown){
   if(board.end==='running'){
     if(Date.now()-board.updated>20000)problem='状态更新中断，以下是最后一次回执';
     else if(!local)timer=window.setTimeout(()=>request(),2500);
+  }else if(!local&&!offline&&details&&!details.host){
+    // Worker completion precedes --record. Give the host time to apply and
+    // verify changes even when there is no second tape_panel call.
+    const age=Date.now()-board.updated;
+    if(age>=0&&age<120000)timer=window.setTimeout(()=>request(),age<30000?5000:15000);
   }
   paint();
 }
@@ -75,16 +80,20 @@ function receive(data:any){
 function Panel({current,history,warning,busy}:{current?:Board;history?:Board[];warning:string;busy:boolean}){
   const [listing,setListing]=useState(false);
   const showList=!!history && (listing||!current);
-  const showRefresh=!local;
+  const showRefresh=!local||(!mount.dataset.replay&&!!details&&!details.host&&current?.end!=='running');
   return <div className="app-frame">
     <header className="top">
       <TapeLogo size={22}/><b>协作轨道</b>
       {current&&!showList&&<span className="mode">{modeName(current)}</span>}
       <span className="push"/>
       {!local && current && (showList
-        ? <button className="quiet" onClick={()=>{setListing(false);if(current.end==='running')request();}}><ChevronLeft size={14}/>返回</button>
+        ? <button className="quiet" onClick={()=>{setListing(false);if(current.end==='running'||(details&&!details.host))request();}}><ChevronLeft size={14}/>返回</button>
         : <button title="最近运行" aria-label="最近运行" disabled={busy} onClick={()=>{setListing(true);request(true);}}><History size={16}/></button>)}
-      {showRefresh&&<button aria-label="刷新轨道" title="刷新轨道" disabled={busy} onClick={()=>{if(!current)deadline=Date.now()+120000;request(showList);}}><RefreshCw size={14} className={busy?'spinning':''}/></button>}
+      {showRefresh&&<button aria-label="刷新轨道" title="刷新轨道" disabled={busy} onClick={()=>{
+        if(local){window.location.reload();return;}
+        if(!current)deadline=Date.now()+120000;
+        request(showList);
+      }}><RefreshCw size={14} className={busy?'spinning':''}/></button>}
     </header>
     {warning&&<p role="status" className="warning">{warning}</p>}
     {showList ? <section className="history">

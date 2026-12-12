@@ -8,7 +8,7 @@ await bundle('test/exports.ts', 'build/test-core.mjs');
 copyFileSync(resolve(import.meta.dirname,'..',widget),resolve(import.meta.dirname,'../build/widget.js'));
 const home = mkdtempSync(join(tmpdir(), 'tape-plugin-tests-'));
 try {
-  const result = spawnSync(process.execPath, ['--test', 'test/engine-connection.test.mjs', 'test/distribution.test.mjs', 'test/plugin.test.mjs'], {
+  const result = spawnSync(process.execPath, ['--test', 'test/engine-connection.test.mjs', 'test/native-local-profile.test.mjs', 'test/distribution.test.mjs', 'test/plugin.test.mjs', 'test/worker-runtime.test.mjs', 'test/workbench-view.test.mjs'], {
     cwd: resolve(import.meta.dirname, '..'), stdio: 'inherit',
     env: { ...process.env, TAPE_USER_HOME: home },
   });

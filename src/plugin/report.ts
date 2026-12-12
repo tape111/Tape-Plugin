@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import type { AgentId } from '../shared/agents';
 import type { Plan, ReviewResult } from '../core/host-review';
 import type { Board } from './board';
+import type { collectProposals } from './proposals';
 
 export function preflight(plan:Plan, available:AgentId[]) {
   const runnable:boolean[]=[];
-  const members = plan.workers.map(({agent,model,dependsOn,effort},i)=>{
+  const members = plan.workers.map(({agent,model,dependsOn,effort,proposalFiles},i)=>{
     const detected=available.includes(agent);
     runnable[i]=detected && (dependsOn??[]).every(n=>runnable[n-1]);
-    return {member:i+1,agent,model,effort,detected,dependsOn,runnable:runnable[i]};
+    return {member:i+1,agent,model,effort,detected,dependsOn,runnable:runnable[i],proposalFiles:proposalFiles??plan.proposalFiles??[]};
   });
   const ready = runnable.filter(Boolean).length;
   const discussion = plan.mode==='discussion';
@@ -21,15 +22,27 @@ export function preflight(plan:Plan, available:AgentId[]) {
   };
 }
 
-export function summarize(plan:Plan, results:ReviewResult[], stop?:'timeout'|'canceled') {
+export function summarize(plan:Plan, results:ReviewResult[], stop?:'timeout'|'canceled', proposals?:ReturnType<typeof collectProposals>) {
   const expected=plan.workers.length*(plan.mode==='discussion'?2:1);
   const completed=results.filter(r=>r.status==='completed');
   const failed=results.filter(r=>r.status!=='completed');
-  const status:Exclude<Board['end'],'running'>=stop??(completed.length===expected?'completed':completed.length?'partial':'failed');
+  // Successful engine replies can still leave an unusable batch. Keep the
+  // original worker failures alongside the separate reasons approval is blocked.
+  const issues:Array<{id:string;agent:AgentId;status:'rejected'|'held'|'conflict';reason:string}>=[];
+  if(proposals) {
+    const conflicts=new Set(proposals.changes.filter(c=>c.state==='conflict').flatMap(c=>c.sources));
+    for(const {id,agent} of results){
+      const rejected=proposals.rejected.find(r=>r.source===id);
+      if(rejected)issues.push({id,agent,status:'rejected',reason:rejected.reason});
+      if(proposals.held.some(h=>h.source===id))issues.push({id,agent,status:'held',reason:'轮次未完成，草稿暂存待复核。'});
+      if(conflicts.has(id))issues.push({id,agent,status:'conflict',reason:'同一文件存在不同建议，需核对后再审批。'});
+    }
+  }
+  const status:Exclude<Board['end'],'running'>=stop??(completed.length===expected&&!issues.length?'completed':completed.length?'partial':'failed');
   return { status, expected, completed:completed.length, missing:expected-results.length,
     verifiedReads:completed.filter(r=>r.outcome==='verified').length,
     reported:completed.filter(r=>r.outcome==='reported').length,
-    attention:failed.map(r=>({id:r.id,agent:r.agent,status:r.skippedDependency?'skipped':r.status,kind:r.failureKind,reason:r.error||r.outcome||'No result'})),
+    attention:[...failed.map(r=>({id:r.id,agent:r.agent,status:r.skippedDependency?'skipped':r.status,kind:r.failureKind,reason:r.error||r.outcome||'No result'})),...issues],
     truncated:results.filter(r=>r.truncated).map(r=>r.id),
     reportedTokens:results.reduce((n,r)=>n+(r.usage?.totalTokens??0),0),
     usageReceipts:results.filter(r=>r.usage?.totalTokens!==undefined).length,

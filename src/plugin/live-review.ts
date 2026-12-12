@@ -9,12 +9,17 @@ const clean=(value:string|undefined,max:number)=>{
   return text.length<=max?text:text.slice(0,max-6)+'…（截断）';
 };
 const preview=(c:RequestedChange)=>({path:clean(c.path,240),before:c.before===null?null:clean(c.before,4000),after:clean(c.after,8000)});
+const effortNames:Record<string,string>={low:'低强度',medium:'中强度',high:'高强度',xhigh:'超高强度',max:'最高强度'};
+function modelLabel(model?:string,effort?:string){
+  const description=effort&&Object.hasOwn(effortNames,effort)?effortNames[effort]:effort;
+  return [clean(model,92),clean(description,24)].filter(Boolean).join(' · ');
+}
 export function liveReview(plan:Plan,runId:string,start:number) {
   const details:Details={runId,task:clean(plan.prompt,1800),budget:plan.timeoutSeconds??600,entries:{}};
   const calls=new Map<string,DetailEntry['activity'][number]>();
   plan.workers.forEach((w,i)=>{
     for(let r=1;r<=(plan.mode==='lead'?1:2);r++)details.entries[r+'.'+(i+1)]={
-      task:clean(w.prompt,1500),model:clean([w.model,w.effort==='low'?'低强度':w.effort==='high'?'高强度':''].filter(Boolean).join(' · '),120),
+      task:clean(w.prompt,1500),model:modelLabel(w.model,w.effort),
       last:0,answer:'',error:'',activity:[],files:[],
     };
   });
@@ -25,7 +30,8 @@ export function liveReview(plan:Plan,runId:string,start:number) {
       if(e.kind==='reply'){row.answer=clean(e.text?.split(/^[ \t]*\x60\x60\x60(?:tape-suggestion|json)\b/im)[0],12000);return;}
       if(e.kind==='usage')return;
       if(e.kind==='batch')row.files=(e.changes??[]).map(preview);
-      const label=e.kind==='start'?'引擎已启动':e.kind==='session'?'已连接会话':e.kind==='batch'?'工具已提交 '+row.files.length+' 项修改':clean(e.text,180);
+      const label=e.kind==='start'?'引擎已启动':e.kind==='session'?'已连接会话':e.kind==='batch'?'工具已提交 '+row.files.length+' 项修改':
+        clean(e.text,180).replace(/^mcp__tape__workspace_action(?=\s|$)/i,'Tape 工作区工具');
       const key=id+'@'+e.call;
       const prev=e.call?calls.get(key):undefined;
       if(prev){
@@ -49,9 +55,12 @@ export function liveReview(plan:Plan,runId:string,start:number) {
         if(end==='timeout' && (!row.error||row.error==='Stopped by host') && !row.activity.some(a=>a.label==='已收到答复'))
           row.error='达到 '+details.budget+' 秒上限，未正常收齐回执。';
         const queued=row.files;
+        const held=review?.held?.find(c=>c.source===id);
+        const rejected=review?.rejected.some(c=>c.source===id);
         row.files=review?.changes.filter(c=>c.sources.includes(id)).map(c=>({...preview(c),conflict:c.state==='conflict'}))??[];
-        if(!row.files.length && queued.length)row.files=queued.map(c=>({...c,held:true}));
-        if(review?.rejected.some(c=>c.source===id))row.error='文件申请未通过原文、路径或格式校验，等待主代理核对。';
+        if(held)row.files=held.changes.map(c=>({...preview(c),held:true}));
+        else if(!rejected&&!row.files.length&&queued.length)row.files=queued.map(c=>({...c,held:true}));
+        if(rejected)row.error=[row.error,'文件申请未通过原文、路径或格式校验，等待主代理核对。'].filter(Boolean).join('\n');
       }
     }
   };

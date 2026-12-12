@@ -21,9 +21,9 @@ export function codexProfileOptions(config: Connection): string[] {
   return config.connectionMode === 'local' ? [] : CODEX_PROFILE_OPTIONS;
 }
 
-/** Only Codex has a verified non-persistent task thread on the current transports. */
+/** Do not bind a resume ID. OpenCode additionally needs explicit ACP cleanup. */
 export function canUseEphemeralThread(agent: AgentId, config: Connection): boolean {
-  return agent === 'codex' && config.connectionMode === 'local';
+  return (agent === 'codex' || agent === 'claude' || agent === 'opencode') && config.connectionMode === 'local';
 }
 
 function localHome(env: NodeJS.ProcessEnv): string {

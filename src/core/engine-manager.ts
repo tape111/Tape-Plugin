@@ -79,6 +79,7 @@ import { captureGuidancePosition } from '../shared/guidance-timeline';
 import { computeWindowUsage } from '../shared/model-windows';
 import {
   ANTI_MODEL_EFFORT_SUFFIX_RE,
+  buildAntiAcpArgs,
   buildAntiSpawnSpec,
   parseAgyModelsOutput,
   parseAgyUsageOutput, isAgyExecutable, requireIsolatedAgy, supportsIsolatedAgy,
@@ -122,7 +123,8 @@ import { hostRequests, type ReviewActivity } from './host-requests';
 import { changedCommandArtifacts, snapshotCommandArtifacts } from './command-artifacts';
 import { restoreCodexImageOutputs } from './codex-image-output';
 import { apiCatalog, queryCodexCatalog, RefreshTracker, type CodexCatalog } from './engine-refresh';
-import { canUseEphemeralThread, codexProfileOptions, engineProfileEnv, engineProfilePath, engineRuntimeEnv, engineRuntimeHome } from './engine-profile';
+import { canUseEphemeralThread, engineProfileEnv, engineProfilePath, engineRuntimeEnv, engineRuntimeHome } from './engine-profile';
+import { codexRuntimeOptions } from './codex-runtime';
 import type { EngineBrowserSignIn } from './engine-browser-sign-in';
 import { startCodexSignIn } from './adapters/codex-sign-in';
 import { startAntiBrowserSignIn } from './adapters/anti-sign-in';
@@ -493,6 +495,7 @@ interface EngineJobInput {
   // Explicit capability. Internal reviewers, compaction and background probes receive none.
   workspaceReads?: boolean;
   hostRequests?: ReturnType<typeof hostRequests>;
+  hostReview?: boolean;
   dshEffort?:'low'|'high';
   readSignal?: AbortSignal;
   nativeCodexAccess?: 'workspace-write';
@@ -990,9 +993,9 @@ export class EngineManager {
           if (!isAgyExecutable(spec.command)) return spec;
           requireIsolatedAgy(spec.command, spec.env);
           const resolved = resolveAntiModelAndEffort(payload.model || config.defaultModel, legacy.effort ?? config.defaultEffort);
-          const args = ['acp', '--sandbox'];
-          if (config.connectionMode === 'local') args.push('--process-per-session');
+          const args = buildAntiAcpArgs(config, this.dataDir);
           return { ...spec, args, nativeTurn: (io) => antigravityNativeTurn(io, {
+            hostReview: payload.hostReview,
             cwd: payload.cwd, prompt: payload.prompt, sessionId: payload.engineSessionId,
             model: resolved.model, effort: resolved.effort, imagePaths: payload.imagePaths,
             protectedDirectory: this.dataDir,
@@ -1016,7 +1019,7 @@ export class EngineManager {
           const legacy = { ...payload, sandbox: payload.codexSandbox, reasoningEffort: payload.codexReasoningEffort };
           const spec = buildCodexSpawnSpec(config, legacy, this.jobStore.jobsDir, jobId);
           spec.env = engineRuntimeEnv(this.dataDir, 'codex', config);
-          const profileOptions = codexProfileOptions(config);
+          const profileOptions = codexRuntimeOptions(config, this.dataDir);
           if (!/(?:^|[\\/])codex(?:\.exe)?$/i.test(spec.command)) {
             return { ...spec, args: [...profileOptions, ...spec.args] };
           }
@@ -1025,8 +1028,6 @@ export class EngineManager {
             args: [...profileOptions, ...windowsSandboxOptions, 'app-server', '--listen', 'stdio://'],
             nativeTurn: (io) => codexNativeTurn(io, {
               ephemeral: payload.transient,
-              threadName: config.connectionMode === 'local' && !payload.transient && !payload.engineSessionId
-                ? this.sessionStore.get(payload.sessionId)?.title : undefined,
               cwd: payload.cwd, prompt: payload.prompt, threadId: payload.engineSessionId,
               model: payload.model || config.defaultModel, effort: legacy.reasoningEffort ?? config.defaultReasoningEffort,
               imagePaths: payload.imagePaths,
@@ -1246,6 +1247,8 @@ export class EngineManager {
     payload: { sessionId: string; messageId: string; hookKey?: string },
     engineSessionId: string,
   ): void {
+    // Local ephemeral IDs are useful for job telemetry only. Never bind them to a chat.
+    if (canUseEphemeralThread(agent, this.configStore.get().engines[agent])) return;
     const custom = this.hookFor(payload);
     if (custom) {
       custom.onSessionBound?.(engineSessionId);
@@ -1305,6 +1308,9 @@ export class EngineManager {
     } else if (event.type === 'native.text_delta' && typeof event.text === 'string') {
       state.streamedText += event.text;
       hooks.onTextDelta(event.text);
+    } else if (event.type === 'native.final_answer' && typeof event.text === 'string' && event.text.trim()) {
+      state.finalText = event.text;
+      hooks.onTextReplace(event.text);
     } else if (event.type === 'native.thinking_delta' && typeof event.text === 'string') {
       state.thinkingText += event.text;
       hooks.onThinkingDelta(event.text);
@@ -2139,6 +2145,7 @@ export class EngineManager {
       return;
     }
 
+    if (payload.transient) state = { ...state, engineSessionId: null };
     const direct = this.directApprovals.get(payload.messageId);
     const result = {
       agent, jobId, status, finalText, error, durationMs, usage: state.usage, engineSessionId: state.engineSessionId,
@@ -3223,13 +3230,16 @@ export class EngineManager {
 
   private submitEngineJob(agent: AgentId, input: EngineJobInput): StoredJobMeta {
     if (!this.agentEnabled(agent)) throw new Error(`${AGENT_CATALOG[agent].name} is disabled`);
+    // Last line of defence for direct, delegated, replayed and internal turns.
+    const transient = canUseEphemeralThread(agent, this.configStore.get().engines[agent]);
+    if (transient) input = { ...input, engineSessionId: null };
     const nativeCodexAccess = agent === 'codex' && input.edit?.recoverOperations && !input.edit.lead && !input.edit.scopes?.length &&
       !!input.cwd && this.hasNativeCodex(input.cwd)
       ? input.edit.mode === 'ask' ? undefined : 'workspace-write'
       : undefined;
     if (input.edit && !nativeCodexAccess) input = { ...input, prompt: `${input.prompt}\n\n${editPrompt(input.edit.token, input.edit.scopes,
       input.edit.lead, this.canRunWithoutCommandSandbox(input))}` };
-    if (process.platform === 'win32' && input.workspaceReads && !input.engineSessionId &&
+    if (process.platform === 'win32' && !(input.hostReview && (agent==='anti'||agent==='dsh')) && input.workspaceReads && !input.engineSessionId &&
         !/^(?:你好|您好|嗨|在吗|谢谢|hi|hello|hey|thanks)[！!。.?？\s]*$/i.test(input.prompt.trim())) {
       input = { ...input, prompt: input.prompt + '\n\nWindows: prefer workspace reads or simple PowerShell cmdlets (ConstrainedLanguage). Check receipts before retrying writes.' };
     }
@@ -3237,8 +3247,7 @@ export class EngineManager {
     // Only an eligible Codex task receives the native workspace sandbox.
     input = {
       ...input, ...approvalAccess('read-only'), antiSandbox: true,
-      transient: !!input.transient && !input.engineSessionId &&
-        canUseEphemeralThread(agent, this.configStore.get().engines[agent]),
+      transient,
       allowNetworkAccess: false, dshApprovalPolicy: 'never', nativeCodexAccess,
     };
     return this.runnerFor(agent).submit(input);
@@ -3254,7 +3263,7 @@ export class EngineManager {
   }
 
   /** Host integrations own all mutations. A worker cannot supply a policy, tool endpoint, or thread ID. */
-  async runHostReview(sessionId: string, agent: AgentId, prompt: string, model?: string, signal?: AbortSignal, targets?:string[], dshEffort?:'low'|'high', notify?:(event:ReviewActivity)=>void) {
+  async runHostReview(sessionId: string, agent: AgentId, prompt: string, model?: string, signal?: AbortSignal, targets?:string[], effort?:EngineJobInput['antiEffort'], notify?:(event:ReviewActivity)=>void) {
     const session = this.sessionStore.get(sessionId);
     if (!session || !prompt.trim()) throw new Error('A review needs a session and a prompt.');
     signal?.throwIfAborted();
@@ -3266,9 +3275,15 @@ export class EngineManager {
     const events = new Map<string, ToolEventItem>();
     const job = this.startEngineJob(agent, {
       sessionId, messageId: newId('host-review'), cwd: this.requireValidWorkspace(session), label: 'host-review',
-      prompt: ['Read-only review for a host agent. Never delegate. Return proposed changes and requests for missing permissions to the host.',
-        prompt, workerOutcomeHint].join('\n\n'),
-      engineSessionId: null, workspaceReads: true, readSignal: signal, transient: true, model, hostRequests:requests,dshEffort,
+      prompt: ['Read-only review for a host agent. Never delegate. Report findings and missing permissions to the host.',
+        prompt, workerOutcomeHint,
+        ...(agent==='anti'||agent==='dsh' ? [
+          'Prefer workspace_action for directory listings and existence checks, and native file reads for source text. Do not request elevated shell permissions.',
+          'After the last tool result, give a self-contained final answer in the language of the task, including concrete results and any limits. Do not end on a progress announcement.',
+        ] : [])].join('\n\n'),
+      engineSessionId: null, workspaceReads: true, readSignal: signal, transient: true, model, hostRequests:requests,hostReview:true,
+      antiEffort:agent==='anti'?effort:undefined,
+      dshEffort:agent==='dsh'&&(effort==='low'||effort==='high')?effort:undefined,
     }, {
       onStarted:()=>notify?.({kind:'start'}),
       onSessionBound:()=>notify?.({kind:'session'}),
@@ -3277,6 +3292,9 @@ export class EngineManager {
       onTextReplace:text=>{streamed=text.slice(0,12000);notify?.({kind:'reply',text:streamed});},
       onToolEvent: (label, detail, status = 'done', meta) => {
         const event = makeToolEventItem(label, detail, status, meta);
+        const previous = events.get(event.id);
+        // ACP may emit a generic completion for the same ID after Tape verified the read.
+        if (previous?.workspaceRead && !event.workspaceRead && status==='done') return;
         events.set(event.id, event);
         notify?.({kind:'tool',call:event.id,state:status,text:[label,meta?.workspaceRead?.summary||meta?.filePaths?.[0]?.split(/[\\/]/).pop()].filter(Boolean).join(' · ')});
       },
@@ -8821,7 +8839,7 @@ export class EngineManager {
       const ver = await runQuickCommand(exe, ['--version'], { cwd: env!.HOME!, env });
       let credentialStored = false;
       if (ver.code === 0) {
-        const auth = await runQuickCommand(exe, [...codexProfileOptions(cfg.engines.codex), 'login', 'status'], {
+        const auth = await runQuickCommand(exe, [...codexRuntimeOptions(cfg.engines.codex, this.dataDir), 'login', 'status'], {
           cwd: env!.HOME!, env, timeoutMs: 5000,
         });
         if (auth.code !== 0 && !env?.OPENAI_API_KEY) {

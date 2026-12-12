@@ -77,8 +77,8 @@ async function main() {
       return hub.runHostReview(session.id, worker.agent, prompt, worker.model, controller.signal, targets,worker.effort,
         event=>{if(id)view?.activity(id,event);});
     }, controller.signal, view?.update, view?.receipt);
-    const summary = summarize(plan, report.results, timedOut?'timeout':controller.signal.aborted?'canceled':undefined);
     const proposals = collectProposals(plan,report.results,cwd,dataDir);
+    const summary = summarize(plan, report.results, timedOut?'timeout':controller.signal.aborted?'canceled':undefined, proposals);
     const board = view?.finish(summary.status, report.results, proposals);
     let confirmation;
     if(board && proposals && !controller.signal.aborted && !timedOut) {

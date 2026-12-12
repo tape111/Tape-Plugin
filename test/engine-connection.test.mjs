@@ -296,16 +296,19 @@ test('OpenCode keeps generated access policy inside Tape for both profiles', t =
   }
 });
 
-test('only new temporary local Codex jobs discard the resume ID before returning results to the scheduler', async t => {
+test('all local Codex, Claude and OpenCode jobs reject old bindings and discard new IDs', async t => {
   const { root, start } = fixture(t);
   const manager = start();
   const { id } = manager.createSession(root, 'codex');
   for (const [agent, mode, transient, resume, disposable] of [
-    ['codex', 'local', true, null, true], ['codex', 'local', true, 'previous', false],
-    ['codex', 'local', false, null, false], ['anti', 'local', true, null, false],
+    ['codex', 'local', true, null, true], ['codex', 'local', true, 'previous', true],
+    ['codex', 'local', false, null, true], ['anti', 'local', true, null, false],
+    ['claude', 'local', false, 'previous', true],
+    ['opencode', 'local', false, 'previous', true],
     ['codex', 'isolated', true, null, false],
   ]) {
     const config = manager.getConfig();
+    config.engines[agent].enabled = true;
     config.engines[agent].connectionMode = mode;
     manager.saveConfig(config);
     const runner = manager.runnerFor(agent);
@@ -317,6 +320,7 @@ test('only new temporary local Codex jobs discard the resume ID before returning
         sessionId: id, messageId: 'test', cwd: root, label: 'test', prompt: 'test', transient, engineSessionId: resume,
       }, {});
       assert.equal(payload.transient, disposable);
+      if (disposable) assert.equal(payload.engineSessionId, null);
       const state = { finalText: 'fixture result', engineSessionId: 'received' };
       manager.handleJobFinished(agent, job.jobId, payload, null, null, state, 'completed', null);
       const info = await job.done;

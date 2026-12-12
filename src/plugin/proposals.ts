@@ -68,14 +68,24 @@ export function collectProposals(plan: Plan, results: ReviewResult[], cwd: strin
   const fallbackSources:string[]=[];
   const held:Array<{source:string;changes:NonNullable<ReviewResult['nativeRequest']>['changes']}>=[];
   const rejected: Array<{source: string; reason: string}> = [];
-  const files = plan.proposalFiles;
-  if (!files) return;
+  const allowlist = plan.proposalFiles;
+  if (!allowlist) return;
+  const scoped = plan.workers?.some(w=>w.proposalFiles!==undefined);
   for (const row of results) {
     const receipt=row.nativeRequest;
     delete row.nativeRequest;
     if(plan.mode==='discussion' && row.round!==2)continue;
+    // Resolve by the original one-based member number, never by response order.
+    // A failed first round can leave gaps in the Council member IDs.
+    const match = /^(1|2)\.([1-5])$/.exec(row.id);
+    const worker = scoped && match && Number(match[1])===row.round ? plan.workers[Number(match[2])-1] : undefined;
+    const files = !scoped ? allowlist : worker
+      ? (worker.proposalFiles??allowlist).filter(p=>allowlist.includes(p)) : [];
     if(row.status!=='completed'){
-      if(receipt?.changes.length)held.push({source:row.id,changes:receipt.changes});
+      if(receipt?.changes.length) {
+        if(receipt.changes.every(c=>files.includes(c.path))) held.push({source:row.id,changes:receipt.changes});
+        else rejected.push({source:row.id,reason:'Draft outside this member’s proposal scope.'});
+      }
       continue;
     }
     try {
@@ -87,6 +97,9 @@ export function collectProposals(plan: Plan, results: ReviewResult[], cwd: strin
         if(batch.some((c,i)=>c.baseHash!==receipt.changes[i].baseHash))throw Error('Stale request');
         nativeSources.push(row.id);
       } else {
+        // Evidence may itself contain JSON examples. A read-only member has no
+        // compatibility submission channel, even when another member does.
+        if(!files.length)continue;
         const block=candidate(row.text??'');
         if(!block)continue;
         if(row.truncated)throw Error('Incomplete response');

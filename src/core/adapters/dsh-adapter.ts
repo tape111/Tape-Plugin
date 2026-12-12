@@ -22,7 +22,7 @@ export function isSafeDshModel(model: string): boolean {
   return model.length > 0 && DSH_MODEL_RE.test(model);
 }
 
-function dshModelOverlayYaml(model: string): string {
+function dshModelOverlayYaml(model: string, effort?:'low'|'high'): string {
   return [
     '- id: credentials',
     '  disabled: false',
@@ -34,6 +34,7 @@ function dshModelOverlayYaml(model: string): string {
     '  config:',
     '    provider: deepseek-account',
     `    model: ${JSON.stringify(model)}`,
+    ...(effort?['    reasoningEffort: '+JSON.stringify(effort)]:[]),
     '',
   ].join('\n');
 }
@@ -53,14 +54,14 @@ export function isLegacyDshAccountPatch(path: string): boolean {
  * Generates (or reuses) a project-local DSH overlay for the requested model.
  * The overlay always lives under `<dataDir>/patches`; `~/.dsh` is never touched.
  */
-export function ensureDshModelOverlay(dataDir: string, model: string): string | null {
+export function ensureDshModelOverlay(dataDir: string, model: string, effort?:'low'|'high'): string | null {
   try {
     const requestedModel = model.trim();
     if (!isSafeDshModel(requestedModel)) return null;
     const safeModel = requestedModel.replace(/[^a-zA-Z0-9._-]/g, '_') || 'model';
     const patchDir = resolve(dataDir, 'patches');
-    const patchPath = resolve(patchDir, `dsh-model-${safeModel}.yml`);
-    const yaml = dshModelOverlayYaml(requestedModel);
+    const patchPath = resolve(patchDir, `dsh-model-${safeModel}${effort?'.'+effort:''}.yml`);
+    const yaml = dshModelOverlayYaml(requestedModel,effort);
     let current: string | null = null;
     try {
       current = existsSync(patchPath) ? readFileSync(patchPath, 'utf8') : null;
@@ -77,14 +78,14 @@ export function ensureDshModelOverlay(dataDir: string, model: string): string | 
   }
 }
 
-export function dshPatchArgs(config: DshEngineConfig, dataDir: string | undefined, model?: string, usesDefaultAccount = false): string[] {
+export function dshPatchArgs(config: DshEngineConfig, dataDir: string | undefined, model?: string, usesDefaultAccount = false, effort?:'low'|'high'): string[] {
   const basePatch = config.patchPath?.trim();
   if (basePatch && !existsSync(basePatch)) throw new Error('DeepSeek 配置文件不存在：' + basePatch);
   const args = basePatch ? ['--patch', basePatch] : [];
   // DSH replaces the whole plugin config. Only override a provider/model pair
   // owned by Tape. A custom patch owns its provider, model and reasoning settings.
   if (!dataDir || !model?.trim() || (basePatch && !usesDefaultAccount)) return args;
-  const modelPatch = ensureDshModelOverlay(dataDir, model);
+  const modelPatch = ensureDshModelOverlay(dataDir, model,effort);
   if (!modelPatch) throw new Error('无法为 DeepSeek 应用模型设置。');
   return [...args, '--patch', modelPatch];
 }
@@ -518,7 +519,10 @@ export function parseDshJsonEvent(
       }
     }
     const action = toolName ? summarizeToolAction(toolName, input) : null;
-    const meta = buildDshToolMeta(action, exitCode);
+    const meta: ToolEventMeta = buildDshToolMeta(action, exitCode) ?? {};
+    if (!failed && identity && event.nativeRead===true && /^(?:read|read_file|readfile|view_file)$/i.test(toolName)) {
+      meta.workspaceRead={source:'native-read',operation:'read',status:'completed',summary:'DeepSeek 返回了工作区文件读取结果。'};
+    }
     hooks.onToolEvent(
       action ? action.label : '工具完成',
       snippet || (action ? action.detail : ''),

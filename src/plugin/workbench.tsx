@@ -7,6 +7,8 @@ import {PHASE_LABEL,STANCE_META,formatDuration} from '../renderer/components/Cou
 import {MiniReel, TrackProgressLine} from '../renderer/components/Reel';
 import {TaskSignal, trackSignal} from '../renderer/components/TaskSignal';
 import {seconds, type Board, type Phase} from './board';
+import {TaskText,TrackFlow} from './track-flow';
+import type {Details,DetailEntry} from './details';
 
 type Lane=Board['lanes'][number];
 const layouts=[['single','单轨',Square],['stack','上下排开',Rows2],['columns','左右对照',Columns2],['grid','多格轨道',Grid2X2]] as const;
@@ -18,7 +20,7 @@ export const clock=(ms:number,date=false)=>new Date(ms).toLocaleString('zh-CN',{
 export const modeName=(b:Board)=>b.mode==='lead'?'Lead 分工':'Council 议会';
 export const endLabel=(b:Board)=>endNames[b.end];
 const issue=(p:Phase)=>['failed','rate_limited','skipped','canceled'].includes(p.status);
-const phaseLabel=(council:boolean,i:number)=>council?(i===0?PHASE_LABEL.propose:PHASE_LABEL.critique):'分工检查';
+const phaseLabel=(council:boolean,i:number)=>council?(i===0?PHASE_LABEL.propose:PHASE_LABEL.critique):'成员任务';
 function outcome(p:Phase,l:Lane){
   if(p.status==='skipped')return l.dependsOn?.length?'前置任务未完成，跳过本轨':'未进入本轮评议';
   if(p.status==='waiting')return '等待派发';
@@ -37,7 +39,8 @@ function State({phase:p,lane:l}:{phase:Phase;lane:Lane}){
 }
 const label=(l:Lane,i:number)=>'TRK '+String(i+1).padStart(2,'0')+' · '+AGENT_META[l.agent].short;
 const number=(n:number)=>n.toLocaleString('en-US');
-function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council}:{
+function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council,row,elapsed}:{
+  row?:DetailEntry;elapsed:number;
   lane:Lane;index:number;round:number;focus:boolean;onFocus:()=>void;expanded:boolean;toggle:()=>void;council:boolean;
 }){
   const p=l.phases[round], running=p.status==='running', meta=AGENT_META[l.agent];
@@ -55,11 +58,12 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council}:{
       </button>
     </header>
     <button className="content" onClick={toggle} aria-expanded={expanded} aria-label={'展开或收起 '+label(l,index)+' 详情'}>
-      <span className="line"><MiniReel status={status}/><b>{phaseLabel(council,round)}</b>
+      <span className="line"><MiniReel status={status}/><b>{!council&&row?.model?row.model:phaseLabel(council,round)}</b>
         {p.stance&&<span className={'stance '+p.stance}>{votes[p.stance].label}</span>}
         <span className="push"/>{p.ms>0&&<time>{formatDuration(p.ms)}</time>}<ChevronDown size={14} className={expanded?'up':''}/>
       </span>
-      <span className={'note'+(issue(p)?' issue':'')}>{outcome(p,l)}</span>
+      {(!row||issue(p)||!running&&!row.answer)&&<span className={'note'+(issue(p)?' issue':'')}>{outcome(p,l)}</span>}
+      {row?.model&&council&&<span className="note">{row.model}</span>}
     </button>
     {!!l.dependsOn?.length&&<div className="dependencies"><GitBranch size={12}/>依赖 {l.dependsOn.map(n=>'TRK '+String(n).padStart(2,'0')).join('、')}</div>}
     {expanded&&<div className="detail">
@@ -71,8 +75,9 @@ function LaneCard({lane:l,index,round,focus,onFocus,expanded,toggle,council}:{
       {p.tokens!==undefined&&<div className="line">用量回执<span className="push"/><code>{number(p.tokens)} tokens</code></div>}
       {p.stance&&<small>评议立场不授予操作权限。</small>}
     </div>}
+    {row&&<TrackFlow key={round} row={row} elapsed={elapsed} running={running} focus={focus}/>}
     <footer className="line"><span className="access">只读</span>
-      {endRound&&!!l.changes&&<span className="positive">{l.changes} 项建议</span>}
+      {endRound&&!!l.changes&&<span className="positive">{l.submission==='native'?'工具提交':l.submission==='fallback'?'兼容导入':'建议'} · {l.changes} 项</span>}
       {endRound&&!!l.rejected&&<span className="issue">建议需复核</span>}
       <span className="push"/>{p.tokens!==undefined&&<code>{number(p.tokens)} tokens</code>}
     </footer>
@@ -83,7 +88,7 @@ function initial(key:string,local:boolean){
   if(local)try{return JSON.parse(sessionStorage.getItem(key)??'null')??{};}catch{}
   return {};
 }
-export function Workbench({board:b,source,local}:{board:Board;source:string;local:boolean}){
+export function Workbench({board:b,source,local,details}:{board:Board;source:string;local:boolean;details?:Details}){
   const key='tape-v3-'+b.runId;
   const [saved]=useState(()=>initial(key,local));
   const [layout,setLayout]=useState<Layout>(layouts.find(x=>x[0]===saved?.layout)?.[0]??'stack');
@@ -126,13 +131,18 @@ export function Workbench({board:b,source,local}:{board:Board;source:string;loca
         <span className="sub">{endLabel(b)}</span><span className="push"/>
         <time>{seconds(b.elapsed)}</time><ChevronDown size={14} className={summary?'up':''}/>
       </button>
+      {details&&<TaskText text={details.task}/>}
+      {details?.host&&<div className="host-result">
+        <b>主代理回执</b><TaskText text={details.host.summary}/>
+        {details.host.checks&&<div className="host-checks"><Check size={13}/>{details.host.checks}</div>}
+      </div>}
       <div className="line counts"><span>回执 <b>{returned} / {phases.length}</b></span>
         {!!total&&<code>{number(total)} tokens</code>}<span className="push"/><span>{b.lanes.length} 位成员</span></div>
       <div className="rail">{phases.map((p,i)=><i key={i} className={p.status}/>)}</div>
       {summary&&<div className="detail">
         <div className="line">读取有回执 {phases.filter(p=>p.evidence==='verified').length} · 仅自述 {phases.filter(p=>p.evidence==='reported').length}</div>
         <div className="line">用量已报 {phases.filter(p=>p.tokens!==undefined).length} / {phases.length} · 跳过 {phases.filter(p=>p.status==='skipped').length}</div>
-        <small>主代理负责汇总、审批和执行。仅统计已返回的用量。</small>
+        <small>主代理负责汇总、审批和执行。仅统计已返回的用量。{details?'本轮上限 '+details.budget+' 秒。':''}</small>
       </div>}
     </section>
     {council&&<section className="council">
@@ -161,13 +171,14 @@ export function Workbench({board:b,source,local}:{board:Board;source:string;loca
       <button key={i} aria-pressed={i===active} onClick={()=>pick(i)}><AgentIcon agent={b.lanes[i].agent} size={13}/>{label(b.lanes[i],i)}</button>)}</div>}
     <div className={'wb-track-grid '+(selected===undefined?layout:'focused')}>
       {visible.map(i=><LaneCard key={i} lane={b.lanes[i]} index={i} round={round} focus={selected===i}
+        row={details?.entries[(round+1)+'.'+(i+1)]} elapsed={b.elapsed}
         onFocus={()=>focus(selected===i?undefined:i)} expanded={opened.includes(i)}
         toggle={()=>expand(old=>old.includes(i)?old.filter(n=>n!==i):[...old,i])} council={council}/>)}
     </div>
     <section className={'approval-dock'+(showIssue?' caution':'')}>
       <div className="line"><ShieldCheck size={16}/><b>主代理审批</b><span className="push"/>{approval}</div>
       {showIssue&&<div className="issue">{[b.conflicts&&('冲突 '+b.conflicts+' 项'),b.rejected&&('未通过 '+b.rejected+' 份')].filter(Boolean).join(' · ')}</div>}
-      <p>{b.proposals?'会话中核对建议，插件不写入文件。':'修改与授权由主对话处理。'}</p>
+      <p>{details?.host?'本轮结果见主轨。成员回执与主代理执行结果分开记录。':showIssue?'冲突或未通过校验的操作不会自动提交审批。':b.proposals?'主代理核对范围，需要确认时合并为一张表单。':'子模型只读。执行结果以主代理回执为准。'}</p>
     </section>
     <footer className="line status"><PanelTop size={12}/>{source}<span className="push"/><Clock3 size={11}/>{clock(b.updated)}{!running&&<Check size={12}/>}</footer>
   </div>;

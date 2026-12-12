@@ -3,7 +3,7 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { ManagedCliEngineConfig, TokenUsage } from '../../shared/types';
 import { engineRuntimeEnv, engineProfilePath } from '../engine-profile';
-import { readToolHint, WORKSPACE_TOOL, type WorkspaceToolEndpoint } from '../workspace-tool';
+import { readToolHint, reviewToolHint, WORKSPACE_TOOL, type WorkspaceToolEndpoint } from '../workspace-tool';
 import { nativeImageBlocks, wireObject, wireText } from '../native-turn';
 import type { NativeTurnIO, SpawnSpec } from '../runner';
 
@@ -86,7 +86,7 @@ export function buildClaudeSpawnSpec(config: ManagedCliEngineConfig, input: Clau
   const images = nativeImageBlocks(input.imagePaths).map(({ mimeType, data }) =>
     ({ type: 'image', source: { type: 'base64', media_type: mimeType, data } }));
   const prompt = input.workspaceTool
-    ? input.workspaceTool.readOnly ? input.prompt + '\n\n' + readToolHint
+    ? input.workspaceTool.readOnly ? input.prompt + '\n\n' + (input.workspaceTool.review?reviewToolHint:readToolHint)
         : input.prompt + '\n\nUse the Tape workspace_action tool when available. It returns the actual execution result in this turn. Use a tape-actions proposal only if the tool is unavailable.'
     : input.prompt;
   return { command, args, cwd: input.cwd, env,

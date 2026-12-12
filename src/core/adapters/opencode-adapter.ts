@@ -9,7 +9,7 @@ import type { ModelOption, NativeToolApproval, OpenCodeEngineConfig } from '../.
 import { engineRuntimeEnv } from '../engine-profile';
 import { startLocalBrowserSignIn } from '../engine-browser-sign-in';
 import { writeJsonAtomic } from '../fsjson';
-import { readToolHint, acpWorkspaceTools, type WorkspaceToolEndpoint } from '../workspace-tool';
+import { readToolHint, reviewToolHint, acpWorkspaceTools, type WorkspaceToolEndpoint } from '../workspace-tool';
 import { jsonRpcTurn, nativeImageBlocks, wireObject, wireText, type WireObject } from '../native-turn';
 import type { NativeTurnIO, SpawnSpec } from '../runner';
 
@@ -188,7 +188,7 @@ export function openCodeNativeTurn(io: NativeTurnIO, input: OpenCodeTurn) {
         const reply = await rpc.call('session/prompt', { sessionId, prompt: [
           { type: 'text', text: [
             input.prompt,
-            options.mcpServers.length ? input.workspaceTool?.readOnly ? readToolHint.replace('workspace_action','tape_workspace_action') : 'Use tape_workspace_action to request edits or commands and wait for the actual result in this turn. Use a tape-actions proposal only if this tool is unavailable.' : '',
+            options.mcpServers.length ? input.workspaceTool?.readOnly ? (input.workspaceTool.review?reviewToolHint:readToolHint).replace('workspace_action','tape_workspace_action') : 'Use tape_workspace_action to request edits or commands and wait for the actual result in this turn. Use a tape-actions proposal only if this tool is unavailable.' : '',
             input.onPermission ? 'Use native webfetch for a known URL. Tape asks for approval before the fetch.' : '',
           ].filter(Boolean).join('\n\n') }, ...images,
         ] }, 0).catch((error: Error) => {

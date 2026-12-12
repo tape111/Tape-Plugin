@@ -5,10 +5,10 @@ import type { Board } from './board';
 
 export function preflight(plan:Plan, available:AgentId[]) {
   const runnable:boolean[]=[];
-  const members = plan.workers.map(({agent,model,dependsOn},i)=>{
+  const members = plan.workers.map(({agent,model,dependsOn,effort},i)=>{
     const detected=available.includes(agent);
     runnable[i]=detected && (dependsOn??[]).every(n=>runnable[n-1]);
-    return {member:i+1,agent,model,detected,dependsOn,runnable:runnable[i]};
+    return {member:i+1,agent,model,effort,detected,dependsOn,runnable:runnable[i]};
   });
   const ready = runnable.filter(Boolean).length;
   const discussion = plan.mode==='discussion';

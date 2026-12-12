@@ -7,6 +7,7 @@ import styles from './workbench.css';
 import {Workbench, modeName, clock, endLabel} from './workbench';
 import {snapshot, validId} from './snapshot';
 import type {Board} from './board';
+import {readDetails,type Details} from './details';
 import {version} from '../../package.json';
 
 const mount=document.getElementById('root')!;
@@ -23,6 +24,7 @@ theme();
 media.onchange=()=>theme();
 
 let board:Board|undefined;
+let details:Details|undefined;
 let boundId:string|undefined;
 let recent:Board[]|undefined;
 let offline=false;
@@ -33,7 +35,7 @@ const send=(message:object)=>{if(!local)window.parent.postMessage({jsonrpc:'2.0'
 function stop(){window.clearTimeout(timer);pending=0;}
 function paint(){if(!disposed) root.render(<Panel current={board} history={recent} warning={problem} busy={!!pending}/>);}
 function select(value:Board){
-  stop();recent=undefined;offline=false;board=undefined;boundId=value.runId;accept(value);
+  stop();recent=undefined;offline=false;board=undefined;boundId=value.runId;accept(value);request();
 }
 function accept(raw:unknown){
   let data:Board;
@@ -41,6 +43,7 @@ function accept(raw:unknown){
   if(boundId && data.runId!==boundId)return;
   if(board && data.updated<board.updated)return;
   stop();problem='';board=data;boundId=data.runId;
+  details=readDetails((raw as {details?:unknown}).details,data);
   offline=(raw as {offline?:boolean}).offline===true;
   if(board.end==='running'){
     if(Date.now()-board.updated>20000)problem='状态更新中断，以下是最后一次回执';
@@ -72,7 +75,7 @@ function receive(data:any){
 function Panel({current,history,warning,busy}:{current?:Board;history?:Board[];warning:string;busy:boolean}){
   const [listing,setListing]=useState(false);
   const showList=!!history && (listing||!current);
-  const showRefresh=!local && (showList||!current||current.end==='running'||!!warning);
+  const showRefresh=!local;
   return <div className="app-frame">
     <header className="top">
       <TapeLogo size={22}/><b>协作轨道</b>
@@ -91,7 +94,7 @@ function Panel({current,history,warning,busy}:{current?:Board;history?:Board[];w
         <span className="push"/><small>{b.end==='running'&&Date.now()-b.updated>20000?'更新中断':endLabel(b)}</small><ChevronRight size={14}/>
       </button>)}
       {!history!.length&&<p>{busy?'正在读取…':'未找到本机轨道。可在主对话中发起 Tape 分工或议会。'}</p>}
-    </section> : current ? <Workbench key={current.runId} board={current}
+    </section> : current ? <Workbench key={current.runId} board={current} details={details}
     source={mount.dataset.replay?'历史回放':offline?'离线快照':local?'本地轨道':'轨道面板'} local={local}/>
       : <div className="empty"><TapeLogo size={32}/><b>{boundId?'等待主代理派发':'正在连接轨道'}</b>
           {boundId&&<small>本轮 {boundId.slice(0,8)} · 面板不会发起模型请求</small>}</div>}
@@ -111,11 +114,11 @@ if(local){
       if(data?.runId&&validId(data.runId)&&data.runId!==boundId){
         stop();board=undefined;recent=undefined;boundId=data.runId;
       }
-      receive(data);
+      receive(params?._meta?.tapeDetails?{...data,details:params._meta.tapeDetails}:data);
     }
     if(pending && id===pending){
       stop();
-      if(!result?.isError && result?.structuredContent)receive(result.structuredContent);
+      if(!result?.isError && result?.structuredContent)receive({...result.structuredContent,details:result._meta?.tapeDetails});
       else if(!board && boundId && Date.now()<deadline){
         timer=window.setTimeout(()=>request(),1800);paint();
       }else{problem='暂时无法读取轨道，请核对任务是否启动或查看主对话。';paint();}

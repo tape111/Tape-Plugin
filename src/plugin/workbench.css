@@ -89,3 +89,34 @@ th,td{padding:5px 2px;border-bottom:1px solid var(--border-hairline);font-weight
 th button{padding:1px;white-space:nowrap;font:11px var(--mono)}
 thead{color:var(--text-muted)}.compare-table small{display:block;margin:7px 2px 0}
 @container(max-width:305px){.compare-table .task-state-label{font-size:10px}.compare-table .task-signal{display:none}.compare-table th button{font-size:10px}}
+.task-text{color:var(--text-primary);font-size:12.5px;line-height:1.65;margin:7px 0 9px;white-space:pre-wrap}
+.task-text .clamped{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.task-text button,.more-text{padding:3px 0 0;font-size:11px;color:var(--tape-brand)}
+.host-result{border-top:1px solid var(--border-subtle);padding-top:8px;color:var(--tape-brand);font-size:12px}
+.host-result .task-text{margin:4px 0;font-size:12px}
+.host-checks{display:flex;gap:5px;font-size:11px;color:var(--text-secondary)}.host-checks svg{flex:none;color:var(--tape-brand)}
+.wb-track-flow{padding:0 11px 10px 14px;min-width:0;overflow-wrap:anywhere}
+.wb-track-flow .task-text{border-left:2px solid var(--track-accent);padding-left:9px;margin-top:1px}
+.flow-head{width:100%;font-size:11px;color:var(--text-muted);padding:6px 0;justify-content:flex-start}
+.flow-head .copy{font-size:11px;padding:2px 4px}
+.record,.diff{border:1px solid var(--border-hairline);background:var(--bg-inset);border-radius:7px;padding:0 9px;margin-top:7px}
+.wb-track-timeline{list-style:none;margin:0 0 7px;padding:0;display:grid;gap:4px}
+.wb-track-event{display:flex;align-items:baseline;gap:6px;font-size:11.5px;color:var(--text-secondary);line-height:1.45}
+.wb-track-event>time{flex:none;width:39px;font-size:10.5px;color:var(--text-muted)}
+.wb-track-event>svg{color:var(--tape-brand);flex:none;align-self:start;margin-top:3px}
+.wb-track-event.status-error svg,.flow-error,.slow{color:var(--danger)}
+.wb-track-output{color:var(--text-primary);font:13px/1.65 var(--font-sans);white-space:pre-wrap}
+.wb-track-output code{white-space:pre-wrap;background:var(--bg-inset);padding:1px 3px;border-radius:3px;font-size:12px}
+.wb-track-output .title-line{font-weight:650;margin-top:6px}.wb-track-output .gap-line{height:6px}
+.wb-track-flow pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 6px;padding:9px;border-radius:5px;max-height:360px;overflow:auto;background:var(--bg-inset);font:12px/1.6 var(--mono);tab-size:2}
+.diff summary{cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12px;min-width:0;padding:8px 0}
+.diff summary b{min-width:0;overflow-wrap:anywhere}
+.diff summary svg{color:var(--tape-brand);flex:none}
+.diff[open] summary{border-bottom:1px solid var(--border-subtle)}
+.diff[open] summary svg:last-child{transform:rotate(180deg)}
+.diff .plus{background:color-mix(in srgb,var(--tape-brand) 9%,var(--bg-surface))}
+.diff .minus{background:color-mix(in srgb,var(--danger) 9%,var(--bg-surface))}
+.waiting,.flow-error{display:flex;align-items:baseline;gap:7px;font-size:12px;margin:8px 0;white-space:pre-wrap}
+.flow-error svg{flex:none}
+.busy-dot{display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--track-accent);animation:tape-status-breathe 1.4s infinite}
+@media(prefers-reduced-motion:reduce){.busy-dot{animation:none}}

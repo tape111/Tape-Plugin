@@ -12,6 +12,7 @@ export const WORKSPACE_TOOL = 'mcp__tape__workspace_action';
 export interface WorkspaceToolEndpoint {
   type: 'http';
   readOnly?: boolean;
+  review?: boolean;
   url: string;
   headers: Record<string, string>;
 }
@@ -32,6 +33,23 @@ export const readTool = {
 };
 
 export const readToolHint = 'Tape workspace_action is read-only: checkPath or listDirectory. entries=[] and exists=false are valid results. Use native reads only if allowed.';
+
+// This capability submits a batch to the parent and cannot invoke the desktop edit tool.
+export const reviewTool = {
+  ...readTool,
+  description:'Check a path, list a directory, or send requestChanges for host review. Use exactly one option. No file writes, commands or permission grants.',
+  inputSchema:{
+    ...readTool.inputSchema,
+    properties:{
+      ...readTool.inputSchema.properties,
+      requestChanges:{type:'array',minItems:1,maxItems:8,description:'Submit all proposed edits together. Use an exact before snippet, or null for creation.',
+        items:{type:'object',additionalProperties:false,required:['path','before','after'],properties:{
+          path:{type:'string'},before:{type:['string','null']},after:{type:'string'},
+        }}},
+    },
+  },
+};
+export const reviewToolHint = 'Use Tape workspace_action with requestChanges for a single batch of proposed changes. The host reviews it separately. You cannot execute or grant permission. checkPath and listDirectory are independent read operations.';
 
 const actionTool = {
   name: 'workspace_action',
@@ -54,7 +72,7 @@ const actionTool = {
 };
 
 export class WorkspaceToolHost {
-  private readonly jobs = new Map<string, { readOnly: boolean; key: string; controller: AbortController; run: Execute; busy: boolean; remaining: number }>();
+  private readonly jobs = new Map<string, { readOnly: boolean; review:boolean; key: string; controller: AbortController; run: Execute; busy: boolean; remaining: number }>();
   private readonly server = createServer(async (request, response) => {
     const job = this.jobs.get(request.url ?? '');
     if (!job || request.headers.authorization !== 'Bearer ' + job.key || request.headers.origin) {
@@ -103,7 +121,7 @@ export class WorkspaceToolHost {
           serverInfo: { name: 'Tape', version: TAPE_VERSION }, capabilities: { tools: {} },
         } });
       } else if (message.method === 'ping') reply({ result: {} });
-      else if (message.method === 'tools/list') reply({ result: { tools: [job.readOnly ? readTool : actionTool] } });
+      else if (message.method === 'tools/list') reply({ result: { tools: [job.review ? reviewTool : job.readOnly ? readTool : actionTool] } });
       else if (message.method === 'tools/call' && wireObject(message.params).name === actionTool.name) {
         if (job.busy || job.remaining <= 0 || signal.aborted) {
           reply({ result: { isError: true, content: [{ type: 'text',
@@ -112,7 +130,7 @@ export class WorkspaceToolHost {
         }
         const args = wireObject(wireObject(message.params).arguments);
         if (job.readOnly && (Object.keys(args).length !== 1 ||
-            !(Object.hasOwn(args,'checkPath') || Object.hasOwn(args,'listDirectory')))) {
+            !(Object.hasOwn(args,'checkPath') || Object.hasOwn(args,'listDirectory') || (job.review && Object.hasOwn(args,'requestChanges'))))) {
           reply({ result: { isError:true, content:[{type:'text',text:'Read-only. Supply checkPath or listDirectory alone.'}] } });
           return;
         }
@@ -128,20 +146,25 @@ export class WorkspaceToolHost {
     }
   });
 
+  readonly ready:Promise<void>;
   constructor() {
+    this.ready=new Promise(resolve=>{
+      this.server.once('listening',()=>resolve());
+      this.server.once('error',()=>resolve());
+    });
     this.server.on('error', () => { /* Engines can use their normal proposal channel. */ });
     this.server.listen(0, '127.0.0.1');
     this.server.unref();
   }
 
-  add(id: string, run: Execute, readOnly = false): WorkspaceToolEndpoint | undefined {
+  add(id: string, run: Execute, readOnly = false, review=false): WorkspaceToolEndpoint | undefined {
     const address = this.server.address() as AddressInfo | null;
     if (!address) return;
     const path = '/mcp/' + id;
     const key = randomBytes(32).toString('base64url');
     this.jobs.get(path)?.controller.abort();
-    this.jobs.set(path, { readOnly, key, controller: new AbortController(), run, busy: false, remaining: 16 });
-    return { ...(readOnly ? {readOnly:true} : {}), type: 'http', url: 'http://127.0.0.1:' + address.port + path, headers: { Authorization: 'Bearer ' + key } };
+    this.jobs.set(path, { readOnly, review:readOnly && review, key, controller: new AbortController(), run, busy: false, remaining: 16 });
+    return { ...(readOnly ? {readOnly:true,...(review?{review:true}:{})} : {}), type: 'http', url: 'http://127.0.0.1:' + address.port + path, headers: { Authorization: 'Bearer ' + key } };
   }
 
   remove(id: string) {

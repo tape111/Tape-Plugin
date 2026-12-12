@@ -7,7 +7,7 @@ import { parseCouncilStance } from './council-protocol';
 import { progressOnly } from './task-evidence';
 import { quotaNotice, providerFailure } from '../shared/provider-notice';
 
-type Worker = { agent: AgentId; model?: string; prompt?: string; dependsOn?: number[] };
+type Worker = { agent: AgentId; model?: string; effort?: 'low'|'high'; prompt?: string; dependsOn?: number[] };
 export type Plan = { mode: 'lead' | 'discussion'; prompt: string; workers: Worker[]; timeoutSeconds?: number; proposalFiles?: string[] };
 type Receipt = Awaited<ReturnType<EngineManager['runHostReview']>>;
 export type ReviewResult = { id: string; round: number; agent: AgentId; model?: string; status: Receipt['status'];
@@ -35,23 +35,26 @@ export function parseHostPlan(value: unknown): Plan {
     throw new Error('Choose 1–5 workers for lead or 2–5 for discussion');
   }
   return { mode, prompt: field(prompt, 12000), timeoutSeconds, proposalFiles: proposalPaths(proposalFiles), workers: workers.map((raw,index) => {
-    const { agent, model, prompt, dependsOn } = record(raw, ['agent', 'model', 'prompt','dependsOn']);
+    const { agent, model, prompt, dependsOn, effort } = record(raw, ['agent', 'model', 'prompt','dependsOn','effort']);
+    if(effort!==undefined && (agent!=='dsh'||(effort!=='low'&&effort!=='high')))throw Error('DSH effort must be low or high');
     if (dependsOn !== undefined && (mode !== 'lead' || !Array.isArray(dependsOn) ||
       !dependsOn.length || new Set(dependsOn).size!==dependsOn.length ||
       dependsOn.some(n=>!Number.isSafeInteger(n) || n<1 || n>index))) {
       throw Error('Lead dependencies must be distinct earlier worker numbers, starting at 1');
     }
     if (!isAgentId(agent)) throw new Error('Unknown review engine');
-    const selected = model === undefined ? undefined : field(model, 200);
+    // The desktop account route is only bound when the harness receives a model overlay.
+    const selected = model === undefined ? (agent==='dsh'?'deepseek-flash':undefined) : field(model, 200);
     if (selected && /[\r\n]|^-/.test(selected)) throw new Error('Invalid model');
     return { agent, model: selected, prompt: prompt === undefined ? undefined : field(prompt, 6000),
+      ...(agent==='dsh' && (effort || selected==='deepseek-flash') ? {effort:effort??'low' as const} : {}),
       ...(dependsOn ? {dependsOn: dependsOn as number[]} : {}) };
   }) };
 }
 
 /** The calling host is the lead and synthesizes the response, so no extra chair call is made. */
 export async function runHostPlan(plan: Plan, cwd: string,
-  review: (worker: Worker, prompt: string) => Promise<Receipt>,
+  review: (worker: Worker, prompt: string, targets?:string[], id?:string) => Promise<Receipt>,
   signal?: AbortSignal, update?: (event: ScheduledTaskStateUpdate) => void, onReceipt?: (row: ReviewResult) => void) {
   const results: ReviewResult[] = [];
   const upstream = new Map<string,string>();
@@ -73,8 +76,8 @@ export async function runHostPlan(plan: Plan, cwd: string,
         number===2 && 'Begin with [STANCE: approve], [STANCE: amend] or [STANCE: object]. This is a review position only, never permission.',
         final && plan.proposalFiles && proposalHint(plan.proposalFiles),
       ].filter(Boolean).join('\n\n');
-      const result:Receipt & {stance?:ReviewResult['stance']} = {...await review(worker, prompt)};
-      if (signal?.aborted) return { status: 'canceled', error: 'Stopped by host' };
+      const result:Receipt & {stance?:ReviewResult['stance']} = {...await review(worker, prompt, final ? plan.proposalFiles : undefined,task.id)};
+      if (signal?.aborted) return { status:'canceled',error:'Stopped by host',result:{...result,status:'canceled'} };
       // A leading vote must not hide an empty answer, a progress notice or a provider banner.
       // Do not turn an example in a quoted excerpt or code block into the reviewer's vote.
       let stance:ReviewResult['stance'];

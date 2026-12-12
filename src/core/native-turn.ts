@@ -10,7 +10,7 @@ import { isCodexThreadLockConflict } from './adapters/codex-adapter';
 import { isInsideWorkspace } from './workspace-edits';
 import { describeWorkspaceRead, workspaceReadFacts } from './workspace-read';
 import { redactText } from './log';
-import { acpWorkspaceTools, readTool, readToolHint, type WorkspaceToolEndpoint } from './workspace-tool';
+import { acpWorkspaceTools, readTool, reviewTool, reviewToolHint, readToolHint, type WorkspaceToolEndpoint } from './workspace-tool';
 
 export type WireObject = Record<string, unknown>;
 type PendingRequest = {
@@ -173,6 +173,7 @@ interface CodexTurn {
   threadName?: string;
   ephemeral?: boolean;
   workspaceRead?: (args: WireObject, signal: AbortSignal) => {text: string; failed: boolean};
+  reviewRequests?: boolean;
   cwd: string;
   prompt: string;
   threadId?: string | null;
@@ -237,7 +238,7 @@ export function codexNativeTurn(io: NativeTurnIO, input: CodexTurn): NativeTurnC
         const start = async () => {
           if (!dynamicRead) return rpc.call('thread/start', settings);
           try {
-            return await rpc.call('thread/start', { ...settings, dynamicTools: [readTool] });
+            return await rpc.call('thread/start', { ...settings, dynamicTools: [input.reviewRequests ? reviewTool : readTool] });
           } catch (error) {
             // Only an explicit method-parameter rejection permits a retry before any turn.
             if (!(error instanceof RpcResponseError) || error.code !== -32602 || !/dynamic.?tools|experimental/i.test(error.message)) throw error;
@@ -270,7 +271,7 @@ export function codexNativeTurn(io: NativeTurnIO, input: CodexTurn): NativeTurnC
           threadId, cwd: input.cwd, approvalPolicy, sandboxPolicy,
           ...(input.model ? { model: input.model } : {}),
           ...(input.effort ? { effort: input.effort } : {}),
-          input: [{ type: 'text', text: dynamicRead ? input.prompt + '\n\n' + readToolHint : input.prompt, textElements: [] },
+          input: [{ type: 'text', text: dynamicRead ? input.prompt + '\n\n' + (input.reviewRequests?reviewToolHint:readToolHint) : input.prompt, textElements: [] },
             ...(input.imagePaths ?? []).map((path) => ({ type: 'localImage', path }))],
         });
         markStarted(wireObject(response.turn));
@@ -556,7 +557,7 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
         }
         io.emit({ type: 'native.session', sessionId });
         const prompt = options.mcpServers.length
-          ? input.workspaceTool?.readOnly ? input.prompt + '\n\n' + readToolHint
+          ? input.workspaceTool?.readOnly ? input.prompt + '\n\n' + (input.workspaceTool.review?reviewToolHint:readToolHint)
             : input.prompt + '\n\nFor edits or commands use the Tape MCP tool mcp__tape__workspace_action (also shown as workspace_action). Wait for its actual result before concluding. If it is unavailable, submit a tape-actions proposal.'
           : input.prompt;
         let result = await callPrompt(prompt, 0, input.imagePaths);

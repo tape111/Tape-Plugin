@@ -5,6 +5,9 @@ import { createInterface } from 'node:readline';
 import { version } from '../../package.json';
 import { snapshot, validId, idPattern } from './snapshot';
 import { widgetPage } from './sidebar';
+import {readDetails} from './details';
+import {randomUUID} from 'node:crypto';
+import {confirmationTool,openBatch,claimBatch,selectionForm} from './confirmation';
 
 const uri='ui://tape/board-'+version+'.html';
 const resource={uri,name:'Tape tracks',mimeType:'text/html;profile=mcp-app'};
@@ -25,6 +28,7 @@ const tools=[
     inputSchema:{type:'object',properties:{},additionalProperties:false},annotations,_meta:{ui:{visibility:['app']},'openai/widgetAccessible':true}},
   {name:'tape_refresh',title:'Refresh Tape status',description:'Refresh the current tracks widget.',inputSchema,annotations,
     _meta:{ui:{visibility:['app']},'openai/widgetAccessible':true}},
+  confirmationTool,
 ];
 function readBoard(id:unknown) {
   if(!validId(id)) throw Error();
@@ -38,6 +42,14 @@ function readBoard(id:unknown) {
   if(board.runId!==id) throw Error();
   return board;
 }
+function panelDetails(board:ReturnType<typeof snapshot>){
+  try{
+    const dir=join(realpathSync.native(tmpdir()),'tape-tracks-'+board.runId);
+    const path=join(dir,'details.json'),stat=lstatSync(path);
+    if(!stat.isFile()||stat.size>1536000||stat.nlink!==1||realpathSync.native(path)!==path)return;
+    return readDetails(JSON.parse(readFileSync(path,'utf8')),board);
+  }catch{return;}
+}
 // Opt-in only, scoped to local status files. No task text or workspace paths.
 function recent() {
   const dirs=readdirSync(tmpdir(),{withFileTypes:true})
@@ -50,11 +62,38 @@ function recent() {
   }).sort((a,b)=>b.updated-a.updated).slice(0,12);
 }
 
-type Request = {id?:string|number;method:string;params?:{protocolVersion?:string;uri?:string;name?:string;arguments?:Record<string,unknown>}};
+type Request = {id?:string|number;method:string;params?:{protocolVersion?:string;uri?:string;name?:string;arguments?:Record<string,unknown>;
+  requestId?:string|number;capabilities?:{elicitation?:{form?:unknown;url?:unknown}}};result?:{action?:unknown;content?:Record<string,unknown>}};
+let forms=false;
+const active=new Map<string,{parent:Request['id'];finish:(answer?:Request['result'])=>void}>();
+function elicit(req:Request) {
+  const fail=(message:string)=>reply({jsonrpc:'2.0',id:req.id,result:{isError:true,content:[{type:'text',text:message}]}});
+  if(!forms)return fail('This client has no MCP form support. No selection or authorization.');
+  try {
+    if(active.size>=8)throw Error();
+    const batch=openBatch(req.params?.arguments??{});
+    const form=selectionForm(batch);
+    claimBatch(batch);
+    const id='tape-'+randomUUID();
+    const finish=(answer?:Request['result'])=>{
+      if(!active.delete(id))return;
+      clearTimeout(timeout);
+      const decision=form.decide(answer);
+      reply({jsonrpc:'2.0',id:req.id,result:{structuredContent:decision,content:[{type:'text',text:JSON.stringify(decision)}]}});
+    };
+    const timeout=setTimeout(finish,Math.min(120000,batch.expires-Date.now()));
+    active.set(id,{parent:req.id,finish});
+    reply({jsonrpc:'2.0',id,method:'elicitation/create',params:form.params});
+  }catch{fail('Invalid, expired, unavailable or already requested batch. No authorization. Do not retry.');}
+}
 function dispatch({method,params}:Request) {
   switch(method) {
-    case 'initialize': return {protocolVersion:params?.protocolVersion || '2025-06-18',
+    case 'initialize': {
+      const el=params?.capabilities?.elicitation;
+      forms=!!el && typeof el==='object' && (Object.hasOwn(el,'form')||Object.keys(el).length===0);
+      return {protocolVersion:params?.protocolVersion || '2025-06-18',
       serverInfo:{name:'tape-tracks',version},capabilities:{tools:{},resources:{}}};
+    }
     case 'ping':return {};
     case 'tools/list':return {tools};
     case 'resources/list':return {resources:[resource]};
@@ -83,7 +122,8 @@ function dispatch({method,params}:Request) {
           offline=true;
         }
         const rows=board.lanes.map((l,i)=>(i+1)+' '+l.agent+' · '+l.phases.map(p=>p.status).join(' → '));
-        return { structuredContent:{...board,offline},content:[{type:'text',text:['Tape '+board.mode+' · '+board.end+(offline?' · snapshot':''),...rows].join('\n')}] };
+        const details=offline?undefined:panelDetails(board);
+        return { ...(details?{_meta:{tapeDetails:details}}:{}),structuredContent:{...board,offline},content:[{type:'text',text:['Tape '+board.mode+' · '+board.end+(offline?' · snapshot':''),...rows].join('\n')}] };
       }catch{
         return {isError:true,content:[{type:'text',text:'Track unavailable. Use the local HTML link or the original review summary.'}]};
       }
@@ -95,7 +135,17 @@ for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity}
   let req:Request;
   try { if(line.length>131072) throw Error(); req=JSON.parse(line); }
   catch {reply({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON'}}); continue;}
+  if(req?.method==='notifications/cancelled') {
+    for(const pending of active.values())if(req.params?.requestId===pending.parent)pending.finish();
+    continue;
+  }
   if(!req || (typeof req.id!=='number' && typeof req.id!=='string'))continue;
+  if(!req.method) {
+    if(typeof req.id==='string')active.get(req.id)?.finish(req.result);
+    continue;
+  }
+  if(req.method==='tools/call' && req.params?.name==='tape_confirm'){elicit(req);continue;}
   try {reply({jsonrpc:'2.0',id:req.id,result:dispatch(req)});}
   catch {reply({jsonrpc:'2.0',id:req.id,error:{code:-32601,message:'Unknown method or resource'}});}
 }
+for(const pending of active.values())pending.finish();

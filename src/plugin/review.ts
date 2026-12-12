@@ -6,29 +6,32 @@ import { discoverManagedCodex, findLatestCodexExe } from '../core/detect';
 import { EngineManager } from '../core/engine-manager';
 import { parseHostPlan, runHostPlan } from '../core/host-review';
 import { createLogger, redactText } from '../core/log';
-import { trackView } from './tracks';
+import { trackView, recordHost } from './tracks';
 import { validId } from './snapshot';
 import { preflight, summarize } from './report';
 import { collectProposals } from './proposals';
+import { sealBatch } from './confirmation';
 import { version } from '../../package.json';
 
-async function readPlan() {
+async function inputJSON() {
   let body = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) {
     body += chunk;
     if (body.length > 64000) throw new Error('Plan exceeds 64000 characters');
   }
-  return parseHostPlan(JSON.parse(body.replace(/^\uFEFF/, '')));
+  return JSON.parse(body.replace(/^\uFEFF/, ''));
 }
 
 async function main() {
   const option = process.argv[2];
   const ticket=process.argv[3];
-  if (process.argv.length > 4 || (ticket!==undefined && (option!=='--tracks'||!validId(ticket))) ||
-      (option && !['--engines', '--tracks', '--plan', '--version'].includes(option))) throw new Error('Use --version, --engines or submit JSON on stdin with --plan (preview), --tracks [ticket] or no flag');
+  if(option==='--record' && process.argv.length===4 && validId(ticket))return recordHost(ticket,await inputJSON());
+  const tracks=option==='--tracks'||option==='--workbench';
+  if (process.argv.length > 4 || (ticket!==undefined && (!tracks||!validId(ticket))) ||
+      (option && !tracks && !['--engines', '--plan', '--version'].includes(option))) throw new Error('Use --version, --engines or submit JSON on stdin with --plan, --workbench [ticket], --tracks [ticket] or no flag');
   if (option === '--version') return {name:'tape', version};
-  const plan = option === '--engines' ? undefined : await readPlan();
+  const plan = option === '--engines' ? undefined : parseHostPlan(await inputJSON());
   const cwd = process.cwd();
   if (!findLatestCodexExe()) await discoverManagedCodex('');
   const root = tmpdir();
@@ -59,9 +62,9 @@ async function main() {
     // Never substitute a missing engine. Avoid spending quota on an impossible discussion.
     if (!preview.canStart) return { ...preview, error:'Not enough requested engines available', results:[], status:'failed', summary:summarize(plan,[]) };
     const session = hub.createSession(cwd, preview.members.find(m=>m.detected)!.agent);
-    if (option === '--tracks') {
+    if (tracks) {
       try {
-        view = trackView(plan,ticket);
+        view = trackView(plan,ticket,option==='--workbench');
         console.error('Tape run: '+view.runId+'\nTracks: '+view.path+'\nSidebar: '+view.sidebar);
       } catch {
         if(ticket)throw Error('Track ticket is already used or unavailable. No model was launched.');
@@ -69,15 +72,21 @@ async function main() {
       }
     }
     timer=setTimeout(()=>{timedOut=true;controller.abort();}, preview.timeoutSeconds*1000);
-    const report = await runHostPlan(plan, cwd, (worker, prompt) => {
+    const report = await runHostPlan(plan, cwd, (worker, prompt, targets,id) => {
       if (preview.missing.includes(worker.agent)) throw Error('Unavailable engine: '+worker.agent);
-      return hub.runHostReview(session.id, worker.agent, prompt, worker.model, controller.signal);
+      return hub.runHostReview(session.id, worker.agent, prompt, worker.model, controller.signal, targets,worker.effort,
+        event=>{if(id)view?.activity(id,event);});
     }, controller.signal, view?.update, view?.receipt);
     const summary = summarize(plan, report.results, timedOut?'timeout':controller.signal.aborted?'canceled':undefined);
     const proposals = collectProposals(plan,report.results,cwd,dataDir);
     const board = view?.finish(summary.status, report.results, proposals);
+    let confirmation;
+    if(board && proposals && !controller.signal.aborted && !timedOut) {
+      try { confirmation=sealBatch(board.runId,proposals); }
+      catch { console.error('Native confirmation unavailable. No authorization was granted.'); }
+    }
     finished=true;
-    return { ...report, status:summary.status, summary, proposals, tracks:view?.path, sidebar:view?.sidebar, runId:view?.runId, board };
+    return { ...report, status:summary.status, summary, proposals, confirmation, tracks:view?.path, sidebar:view?.sidebar, runId:view?.runId, board };
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);

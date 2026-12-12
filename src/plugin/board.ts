@@ -9,7 +9,7 @@ export type Phase = { status: keyof typeof names; ms: number; evidence?: 'verifi
 export type Board = {
   runId: string; mode: 'lead' | 'discussion'; updated: number; elapsed: number;
   end: 'running' | 'completed' | 'partial' | 'failed' | 'canceled' | 'timeout';
-  lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number}[];
+  lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number; submission?:'native'|'fallback'}[];
   proposals: number; conflicts: number; rejected: number;
 };
 

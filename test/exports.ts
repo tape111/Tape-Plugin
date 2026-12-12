@@ -1,3 +1,8 @@
+export { sealBatch,openBatch,selectionForm } from '../src/plugin/confirmation';
+export { hostRequests } from '../src/core/host-requests';
+export { WorkspaceToolHost } from '../src/core/workspace-tool';
+export { buildDshNativeSpawnSpec } from '../src/core/adapters/dsh-native';
+export { parseDshJsonEvent } from '../src/core/adapters/dsh-adapter';
 export { EngineManager } from '../src/core/engine-manager';
 export { ConfigStore } from '../src/core/config-store';
 export { parseHostPlan, runHostPlan } from '../src/core/host-review';

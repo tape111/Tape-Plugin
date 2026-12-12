@@ -5,12 +5,13 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { DshEngineConfig } from '../../shared/types';
-import { dshPatchArgs, type DshJobPayload } from './dsh-adapter';
+import { dshPatchArgs, summarizeToolAction, type DshJobPayload } from './dsh-adapter';
+import { checkWorkspacePath } from '../workspace-files';
 import { startLocalBrowserSignIn } from '../engine-browser-sign-in';
 import { engineProfileEnv, engineProfilePath, engineRuntimeEnv } from '../engine-profile';
 import { redactText } from '../log';
 import { nativeImageBlocks, wireObject, wireText } from '../native-turn';
-import { readToolHint, type WorkspaceToolEndpoint } from '../workspace-tool';
+import { readToolHint, reviewToolHint, type WorkspaceToolEndpoint } from '../workspace-tool';
 import type { NativeTurnConnection, NativeTurnIO, SpawnSpec } from '../runner';
 
 const permissionPatch = [
@@ -24,6 +25,7 @@ const permissionPatch = [
 ].join('\n');
 
 type DshNativeInput = Pick<DshJobPayload, 'cwd' | 'prompt' | 'model' | 'engineSessionId' | 'imagePaths'> & {
+  dshEffort?:'low'|'high';
   workspaceTool?: WorkspaceToolEndpoint;
   bindWorkspaceToolPause?: (pause?: (waiting: boolean) => void) => void;
 };
@@ -48,7 +50,7 @@ export function buildDshNativeSpawnSpec(
   // scripts and the standalone headless SDK keep their configured runner.
   if (!/app\.asar[\\/].*dsh-desktop-host[\\/].*cli\.js$/i.test(config.cliPath) ||
     !/(?:^|[\\/])deepseek[ -]?harness(?:\.exe)?$/i.test(config.exePath) || !existsSync(config.exePath)) return undefined;
-  const patches = dshPatchArgs(config, dataDir, input.model, requiresAccount);
+  const patches = dshPatchArgs(config, dataDir, input.model, requiresAccount,input.dshEffort);
   const patchDir = resolve(dataDir, 'patches');
   mkdirSync(patchDir, { recursive: true });
   const patchPath = resolve(patchDir, input.workspaceTool ? 'dsh-native-workspace-tool.yml' : 'dsh-native-read-only.yml');
@@ -206,7 +208,7 @@ export function dshFailureDetail(value: unknown): string {
 export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresAccount = false, local = false): NativeTurnConnection {
   const lifetime = new AbortController();
   const guidance = new Map<string, GuidanceWait>();
-  const toolNames = new Map<string, string>();
+  const toolNames = new Map<string, {name:string;path?:string}>();
   let startup: ReturnType<typeof setTimeout> | undefined;
   let call: DshRpc;
   let sessionId = '';
@@ -277,18 +279,26 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
       if (typeof model === 'string') io.emit({ type: 'native.routing', model });
       if (data.usage) io.emit({ type: 'status', usage: data.usage });
     } else if (event.type === 'tool/call' && data.turn === turn) {
-      if (typeof data.name === 'string' && data.callId != null) toolNames.set(String(data.callId), data.name);
+      if (typeof data.name === 'string' && data.callId != null) {
+        const path=/^(?:read|read_file|readfile|view_file)$/i.test(data.name)
+          ? summarizeToolAction(data.name,data.arguments).filePaths?.[0] : undefined;
+        toolNames.set(String(data.callId), {name:data.name,path});
+      }
       io.emit({ type: 'tool_start', callId: data.callId, tool: data.name, input: data.arguments });
     } else if (event.type === 'tool/result' && data.turn === turn) {
       const callId = message.toolCallId ?? data.callId;
-      const tool = toolNames.get(String(callId));
+      const started = toolNames.get(String(callId));
+      const tool = started?.name;
       toolNames.delete(String(callId));
       const result = blocksText(message.content, 'text');
       const meta = wireObject(data.meta);
       // Some read failures arrive as a text envelope without isError.
       const failedRead = /^(?:read|read_file|readfile|view_file)$/i.test(tool ?? '') &&
         /^Error: cannot read "[^"\r\n]+": (?:not found|permission denied|access denied)\.?\s*$/i.test(result);
-      io.emit({ type: 'tool_end', callId, result: result.slice(-2400),
+      const checked=started?.path && result.trim() && !/^\s*(?:Error:|Permission denied|Access denied)/i.test(result)
+        ? checkWorkspacePath(input.cwd,started.path) : undefined;
+      io.emit({ type: 'tool_end', callId, tool, result: result.slice(-2400),
+        ...(checked?.exists ? {nativeRead:true} : {}),
         exitCode: meta.exitCode ?? meta.exit_code,
         ...(meta.isError === true || message.isError === true || failedRead ? { error:true } : {}) });
     } else if (event.type === 'turn/end' && data.turn === turn) {
@@ -332,7 +342,7 @@ export function dshNativeTurn(io: NativeTurnIO, input: DshNativeInput, requiresA
     cursor = typeof state.cursor === 'number' ? state.cursor : -1;
     io.emit({ type: 'native.session', sessionId });
     const turnPrompt = input.workspaceTool
-      ? input.workspaceTool.readOnly ? input.prompt + '\n\n' + readToolHint
+      ? input.workspaceTool.readOnly ? input.prompt + '\n\n' + (input.workspaceTool.review?reviewToolHint:readToolHint)
           : input.prompt + '\n\nUse the Tape workspace_action tool when available. It returns the actual execution result in this turn. Use a tape-actions proposal only if the tool is unavailable.'
       : input.prompt;
     await prompt(turnPrompt, randomUUID(), 'queue', input.imagePaths);

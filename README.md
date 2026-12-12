@@ -2,7 +2,7 @@
 
 让当前的 Codex 会话邀请其他编程助手分工检查，或让它们读完彼此的意见再讨论一轮。**主代理负责汇总、审批与执行，子任务只读。**
 
-**0.3.0 本地开发版** · [已发布的 v0.1.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [English](README.en.md) · [Apache-2.0](LICENSE)
+**0.4.0 本地开发版** · [已发布的 v0.1.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [English](README.en.md) · [Apache-2.0](LICENSE)
 
 **独立运行，无需安装 Tape 桌面版，也无需注册或登录 Tape。** 插件沿用本机引擎已有的授权。在线模型仍受服务商的权限、用量和计费规则约束。访问私有仓库及下载附件需要相应的 GitHub 权限。
 
@@ -10,7 +10,7 @@
 
 准备 Node.js 22.13 或更高版本、支持 `codex plugin` 的 Codex CLI，以及至少一个可用的编程客户端。当前验证平台为 Windows x64。
 
-1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.3.0.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。历史发行版 0.1.0 不包含内嵌轨道和建议预览。
+1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.4.0.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。历史发行版 0.1.0 不包含内嵌轨道和建议预览。
 2. 在含 `.agents` 和 `plugins` 的解压目录打开 PowerShell，执行以下命令。已克隆本仓库的用户可在仓库根目录执行相同命令。两个入口都已包含可运行脚本。
 
 ~~~powershell
@@ -33,6 +33,12 @@ codex plugin list --marketplace tape-local --json
 
 `council` 与原有的 `discussion` 均可用，支持 2–5 名成员。第二轮只邀请首轮成功且有回复的成员，每份回复最多分享前 1,800 个字符。成功成员不足两名时，结果会说明跳过原因。第二轮只统计明确的赞成、修订和反对，未表态不计票。立场与执行权限分开。主代理直接汇总，无需配置另一个主持人。
 
+### 让主代理交付小项目
+
+> 用 $tape:tape-review 请 DeepSeek 做色卡的 PNG 导出，你接入页面并验证 1 到 8 色的边距。只允许改 app.js 和 postcard.js，展示轨道。
+
+DeepSeek Harness 未指定模型时选用 `deepseek-flash`，Flash 默认低强度。可以显式指定 `model` 和 `effort`（`low` 或 `high`）。主代理先核对任务和现有文件，安排子任务，再负责集成和验证。模型超时后，已通过工具提交的草稿保留在 `proposals.held`，单独标为暂存。
+
 ### 先预检，再决定是否调用
 
 > 用 $tape:tape-review 先预检 Codex 和 OpenCode 能不能参加讨论，告诉我最多派几次任务，不要调用模型。
@@ -43,18 +49,19 @@ codex plugin list --marketplace tape-local --json
 
 > 用 $tape:tape-review 分工排查启动问题。只针对 src/main.ts 提出修改，展示轨道和冲突，先别写文件。
 
-- **面板**　多成员任务优先使用 Codex 的对话面板。预检返回 `ticket` 后，主代理先用它调用 `tape_panel`，再带相同编号派发一次。支持该入口的宿主可以先显示等待状态。全局入口 `tape_open` 可查看本机临时目录中最近的 12 次运行。显示位置和自动展开由宿主决定。
+- **面板**　单人和多人任务都可使用 Codex 的对话面板。预检返回 `ticket` 后，主代理先用它调用 `tape_panel`，再带相同编号派发一次。支持该入口的宿主可以先显示等待状态。全局入口 `tape_open` 可查看本机临时目录中最近的 12 次运行。显示位置和自动展开由宿主决定。
 - **布局**　Lead 显示主轨、子轨与依赖，Council 可切换独立提案和交叉质询，展开结果对照。支持单轨、上下、左右和多格布局，可聚焦成员、只看异常。用量和实际读取以回执为准。
 - **备用入口**　需要内嵌时调用 `tape_tracks`。面板不可用时可将本轮 `sidebar.html` 打开在右侧浏览器。两者与主面板共用同一套 Tape 组件。不同临时目录可传回最终 `board` 快照。无脚本环境可查看 `tracks.html`。
-- **建议**　让主代理传入 `proposalFiles`，限定 1–8 个具体项目相对路径。插件核对原文、拒绝不明确或越界的建议、合并重复项，并标出同一文件上的不同方案。两轮讨论只收末轮建议。支持单个标为 `tape-suggestion` 或 `json` 的代码块，块前后可附文字。普通 JSON 仍须符合严格的路径和字段检查，来源列在 `proposals.jsonSources`。有多个代码块、夹带命令或内容不完整时由主代理复核。此选项限制建议目标，不限制引擎读取哪些文件。
-- **执行**　建议不会自动写入。需要确认时，主代理可把已核实、范围一致的操作合并成一次申请。侧栏记录派发结果，最终审批和执行以主对话为准。主代理需核实当前文件，按宿主权限处理必要的审批、修改和验证。回执缺失时不会自动重发或换人。
+- **文件改动**　主代理用 `proposalFiles` 限定 1–8 个项目相对路径。这只限定建议目标。子任务优先调用只读工具提交改动，插件核对原文，合并重复项，标明冲突。议会只接收末轮建议。旧版结构化文本仅作兼容，工具拒绝后不会再从正文取同一批建议。
+- **授权**　已明确允许的常规任务由主代理直接核对、执行和验证。需要决定时，主代理先检查差异，再将本轮 `confirmation.handle` 交给 `tape_confirm`。支持 MCP 表单的宿主可一次选择全部、部分或拒绝。句柄 15 分钟有效，限一次，等待选择最多 120 秒。取消、超时和拒绝均不产生授权。插件不会写项目文件。宿主的沙盒授权独立生效。
+- **验收**　主代理完成验证后，可向 `node $entry --record <runId>` 发送 `{"summary":"实际完成的修改","checks":"检查结果与限制"}`，将本轮结论写入详细轨道一次。回执内容由主代理提供。刷新面板查看。
 
 ## 账号与数据
 
 - **登录**　复用 Codex CLI、Antigravity、DeepSeek Harness、OpenCode 或 Claude Code 在本机的授权及配置。检测到客户端只代表程序可见，模型是否可用还取决于提供商和账户。
 - **数据**　不同引擎可能共用原生历史、插件、记忆和配额。任务内容可能发往各自的服务商。议会和带依赖的分工还会共享答复摘录，请先确认项目允许跨服务商处理。切勿在任务中提供密钥。
 - **执行**　插件仅接受审阅任务。子任务返回建议、证据或受阻原因。主代理决定是否请求权限、执行修改并验证结果。插件不会代为点击授权，也不会自动改用别的引擎。
-- **轨道**　使用 `--tracks` 可生成本地 HTML 状态页。运行中每两秒更新，结束后停止。页面和状态文件保留在系统临时目录，记录运行编号、引擎、轮次、耗时、立场和汇总计数。轨道不展示提示词、源码、文件路径或答复正文。当前不提供停止、重试或拖动操作。
+- **轨道与隐私**　`--workbench` 在系统临时目录保留 `details.json` 和交互式 `sidebar.html`，含有长度限制的任务、工具记录、答复、文件路径、改动和主代理回执。面板通过工具结果的 `_meta` 读取详情。自动脱敏可能不完整。敏感任务请用 `--tracks` 仅生成状态轨道。两种模式的 `tracks.html`、历史列表与 `board` 只含摘要。若有可确认的批次，会另存加密的操作标签和摘要值。请勿分享含句柄的原始命令输出。当前不提供停止、重试或拖动操作。
 
 ## 在其他宿主中使用
 
@@ -65,7 +72,7 @@ $entry = 'D:\Tape-Plugin\plugins\tape\skills\tape-review\scripts\review.mjs'
 node $entry --engines
 $plan = '{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}],"timeoutSeconds":120}'
 $preview = $plan | node $entry --plan | ConvertFrom-Json
-if ($preview.canStart) { $plan | node $entry --tracks $preview.ticket }
+if ($preview.canStart) { $plan | node $entry --workbench $preview.ticket }
 ~~~
 
 标准输入使用 UTF-8 JSON，标准输出返回 JSON。引擎 ID 为 `codex`、`anti`、`dsh`、`opencode`、`claude`。同一临时目录内已有轨道编号时拒绝重复启动。调用结果不明时请查看原进程，切勿重新预检并重发。每个成员可指定 `model` 与单独的 `prompt`。调用方须逐项检查 `results` 中的 `status`、`outcome` 和 `evidence`，不能只看进程退出码。可选的 `timeoutSeconds` 为 10–3600 秒。`summary` 提供总览，`proposals` 列出待审和被拒建议。`tracks` 为本地轨道路径，`sidebar` 为右侧轨道文件 URL。标准错误也会在启动时输出两者。其他宿主可接入这个接口，暂未逐个验证原生插件安装。
@@ -80,7 +87,7 @@ npm.cmd run verify
 npm.cmd run package
 ~~~
 
-安装包和校验表生成在 `dist`。验证覆盖任务编排、权限边界和独立入口。实机预览使用 Codex CLI 与本地模拟服务，五家真实账号的在线协作仍待验证。
+安装包和校验表生成在 `dist`。验证覆盖任务编排、权限边界和独立入口。已用真实 DeepSeek Harness 验证分工、工具提交和两轮议会。Codex 的表单协议使用本地模拟选项验证。其余引擎的在线协作和真人点击仍待验证。
 
 ## 卸载
 

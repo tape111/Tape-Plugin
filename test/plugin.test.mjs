@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash,randomUUID } from 'node:crypto';
-import { collectProposals, parseHostPlan, runHostPlan, trackView, preflight, summarize } from '../build/test-core.mjs';
+import { hostRequests, WorkspaceToolHost, sealBatch, openBatch, selectionForm, parseDshJsonEvent, collectProposals, parseHostPlan, runHostPlan, trackView, preflight, summarize } from '../build/test-core.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const entry=join(root,'plugins/tape/skills/tape-review/scripts/review.mjs');
@@ -303,4 +303,154 @@ test('new panel entrypoints, exact ticket binding, history and unsafe input reje
   assert.doesNotMatch(JSON.stringify(recent),/PRIVATE-NOPE/);
   const [unsafe]=rpc([call(randomUUID(),{...end.result.structuredContent,lanes:[{agent:'anti',phases:[{status:'completed',ms:0,stance:'<b>'}]}]})]);
   assert.ok(unsafe.result.isError);
+});
+
+// Tool-to-host requests never depend on a markdown response.
+test('native review MCP accepts only a scoped request, one batch, no edits or commands',async t=>{
+  const {cwd,data}=fixture(t);
+  const files=['a.ts','added.txt'];
+  const channel=hostRequests(files,cwd,data);
+  const host=new WorkspaceToolHost();t.after(()=>host.close());await host.ready;
+  const endpoint=host.add('scoped',async args=>channel.submit(args.requestChanges),true,true);
+  const readOnly=host.add('reader',async()=>assert.fail('reader received write'),true);
+  const send=async(ep,args)=>{
+    const response=await fetch(ep.url,{method:'POST',headers:{...ep.headers,'Content-Type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:args?'tools/call':'tools/list',params:{name:'workspace_action',arguments:args}})});
+    return response.ok?(await response.json()).result:response.status;
+  };
+  const tools=(await send(endpoint)).tools;
+  assert.deepEqual(Object.keys(tools[0].inputSchema.properties).sort(),['checkPath','listDirectory','requestChanges']);
+  const edits=[{path:'a.ts',before:'foo = 1',after:'foo = 2'},{path:'added.txt',before:null,after:'OK'}];
+  const request={requestChanges:edits};
+  assert.equal((await send(readOnly,request)).isError,true);
+  assert.equal(await send({...endpoint,headers:{}},request),404);
+  for(const args of [{edits},{command:'help'},{...request,checkPath:'a.ts'},{requestChanges:[{...edits[0],path:'other.ts'}]}])
+    assert.equal((await send(endpoint,args)).isError,true);
+  const accepted=await send(endpoint,request);
+  assert.deepEqual(JSON.parse(accepted.content[0].text),{status:'pending_host_review',count:2,applied:false});
+  assert.equal((await send(endpoint,request)).isError,true);
+  const p={...plan,proposalFiles:files};
+  const other=suggest('1.1','foo = 9');
+  const row={...other,nativeRequest:channel.receipt()};
+  const result=collectProposals(p,[row],cwd,data);
+  assert.deepEqual(result.nativeSources,['1.1']);assert.deepEqual(result.fallbackSources,[]);
+  assert.deepEqual(result.changes.map(c=>c.after),['foo = 2','OK']);
+  assert.equal(row.nativeRequest,undefined);
+  assert.equal(viewFor(t,p).finish('completed',[row],result).lanes[0].submission,'native');
+  assert.equal(existsSync(join(cwd,'added.txt')),false);
+  assert.match(readFileSync(join(cwd,'a.ts'),'utf8'),/foo = 1/);
+  host.remove('scoped');assert.equal(await send(endpoint,request),404);
+});
+test('no text downgrade after a tool refusal, stale base or failed worker',t=>{
+  const {cwd,data}=fixture(t),p={...plan,proposalFiles:['a.ts']};
+  const sender=hostRequests(p.proposalFiles,cwd,data);
+  const row=suggest('1.1','foo = 9');
+  const verify=(status='completed')=>collectProposals(p,[{...row,status,nativeRequest:sender.receipt()}],cwd,data);
+  assert.ok(sender.submit([{path:'a.ts',before:'foo = 1',after:'test',command:'hi'}]).failed);
+  assert.equal(verify().rejected.length,1);
+  assert.equal(sender.submit([{path:'a.ts',before:'foo = 1',after:'foo = 2'}]).failed,false);
+  assert.equal(verify('failed').changes.length,0);
+  writeFileSync(join(cwd,'a.ts'),'const foo = 1; // updated');
+  assert.equal(verify().rejected.length,1);
+});
+test('DeepSeek evidence plus one tagged batch is accepted, other executable or competing blocks fail',t=>{
+  const {cwd,data}=fixture(t),p={...plan,proposalFiles:['a.ts']};
+  const r=suggest('1.1','foo = 7');
+  for(const tag of ['','csv','text']){
+    const row={...r,text:'  ```'+tag+'\n  paid,199\n  ```\n'+r.text};
+    const result=collectProposals(p,[row],cwd,data);
+    assert.equal(result.changes.length,1);assert.deepEqual(result.fallbackSources,['1.1']);
+    assert.match(row.text,/paid,199/);
+  }
+  for(const text of ['```sh\ntest\n```','```\n{"command":"x"}\n```',r.text]){
+    assert.equal(collectProposals(p,[{...r,text:text+'\n'+r.text}],cwd,data).rejected.length,1);
+  }
+});
+test('only final Council round is offered the worker submission capability',async()=>{
+  const p=parseHostPlan({...plan,mode:'council',proposalFiles:['a.ts']});
+  const received=[];
+  await runHostPlan(p,process.cwd(),async(_w,_p,targets)=>{received.push(targets);return {status:'completed',text:'OK'}});
+  assert.deepEqual(received,[undefined,undefined,['a.ts'],['a.ts']]);
+});
+test('MCP form binds partial choices to one run and one batch without trusting response text',t=>{
+  const {cwd,data}=fixture(t),p={...plan,proposalFiles:['a.ts','b.txt']};
+  const batch=collectProposals(p,[suggest('1.1','foo = 5'),suggest('1.2','PRIVATE-NEW','b.txt',null)],cwd,data);
+  const v=viewFor(t,p);v.finish('completed',[],batch);
+  const choice=sealBatch(v.runId,batch);
+  const tool={method:'tools/call',params:{name:'tape_confirm',arguments:choice.handle}};
+  const ask={method:'initialize',params:{capabilities:{elicitation:{form:{}}}}};
+  const [unsupported]=rpc([tool]);
+  assert.equal(unsupported.result.isError,true);
+  assert.throws(()=>openBatch({...choice.handle,key:'A'.repeat(43)}));
+  assert.throws(()=>openBatch({...choice.handle,runId:randomUUID()}));
+  assert.equal(sealBatch(v.runId,{...batch,rejected:[{source:'1.1',reason:'test'}]}),undefined);
+  const sealed=readFileSync(join(dirname(v.path),'review.bin'),'utf8');
+  assert.doesNotMatch(sealed,/PRIVATE-NEW|foo = 5|a\.ts|b\.txt/);
+  const manifest=openBatch(choice.handle),form=selectionForm(manifest);
+  const select=scope=>form.decide({action:'accept',content:{scope}}).selected.map(s=>s.index);
+  assert.deepEqual(select('允许全部'),[1,2]);
+  assert.deepEqual(select('仅允许第 1 项'),[1]);assert.deepEqual(select('仅允许第 2 项'),[2]);
+  for(const deny of ['全部拒绝',true,undefined,'arbitrary'])assert.deepEqual(select(deny),[]);
+  assert.deepEqual(form.decide({action:'cancel',content:{scope:'允许全部'}}).selected,[]);
+  assert.deepEqual(form.decide(undefined).selected,[]);
+  const multi=selectionForm({...manifest,items:[...manifest.items,manifest.items[0]]});
+  assert.deepEqual(multi.decide({action:'accept',content:{scope:'仅允许勾选项',item1:true}}).selected.map(s=>s.index),[2]);
+  assert.deepEqual(multi.decide({action:'accept',content:{scope:'仅允许勾选项',item1:'true'}}).selected,[]);
+  assert.deepEqual(selectionForm({...manifest,expires:0}).decide({action:'accept',content:{scope:'允许全部'}}).selected,[]);
+  const [,request,cancel]=rpc([ask,tool,{method:'notifications/cancelled',params:{requestId:1}}]);
+  assert.equal(request.method,'elicitation/create');
+  assert.doesNotMatch(JSON.stringify(request),/PRIVATE-NEW|foo = 5/);
+  assert.deepEqual(cancel.result.structuredContent.selected,[]);
+  const [,again]=rpc([ask,tool]);assert.equal(again.result.isError,true);
+  assert.equal(existsSync(join(cwd,'b.txt')),false);
+});
+test('DeepSeek reports reads only for paired, successful native read results',()=>{
+  const events=[];
+  for(const event of [{tool:'read',nativeRead:true},{tool:'read',nativeRead:true,error:true},{tool:'read'},{tool:'glob',nativeRead:true}]){
+    parseDshJsonEvent({type:'tool_end',callId:'read1',result:'sample',...event},'task',{}, {},{onToolEvent:(_l,_s,_st,meta)=>events.push(meta.workspaceRead)});
+  }
+  assert.deepEqual(events.map(e=>e?.source),['native-read',undefined,undefined,undefined]);
+});
+
+test('DeepSeek gets its account route by default and an explicit effort wins',()=>{
+  const deep=parseHostPlan({...plan,workers:[{agent:'dsh'},{agent:'dsh',model:'deepseek-flash',effort:'high'}]});
+  const members=preflight(deep,['dsh']).members;
+  assert.equal(members[0].model,'deepseek-flash');
+  assert.equal(members[0].effort,'low');assert.equal(members[1].effort,'high');
+  assert.throws(()=>parseHostPlan({...plan,workers:[{agent:'dsh',effort:'bad'}]}));
+});
+test('a timeout retains submitted drafts separately, without presenting them as successful or actionable',async t=>{
+  const {cwd,data}=fixture(t),p=parseHostPlan({...plan,workers:[{agent:'dsh'}],proposalFiles:['a.ts']});
+  const controller=new AbortController();
+  const sender=hostRequests(p.proposalFiles,cwd,data);
+  const result=await runHostPlan(p,cwd,async()=>{
+    assert.equal(sender.submit([{path:'a.ts',before:'foo = 1',after:'foo = 6'}]).failed,false);
+    controller.abort();return {status:'canceled',nativeRequest:sender.receipt(),text:'partial'};
+  },controller.signal);
+  const proposals=collectProposals(p,result.results,cwd,data);
+  assert.equal(proposals.changes.length,0);
+  assert.equal(proposals.held[0].changes[0].after,'foo = 6');
+  assert.equal(result.results[0].status,'canceled');
+  assert.equal(sealBatch(randomUUID(),proposals),undefined);
+});
+test('detailed workbench shows task, activity, diff and lead receipt without feeding them back to model or recent history',t=>{
+  const {cwd,data}=fixture(t),id=randomUUID();
+  const p={...plan,prompt:'LOCAL-TASK',workers:[{agent:'dsh',prompt:'LOCAL-SCOPE'}],proposalFiles:['a.ts']};
+  const v=trackView(p,id,true);
+  t.after(()=>{rmSync(dirname(v.path),{recursive:true,force:true,maxRetries:3});});
+  v.activity('1.1',{kind:'session'});
+  v.activity('1.1',{kind:'tool',call:'1',text:'LOCAL-TOOL',state:'done'});
+  const row=suggest('1.1','foo = 6');
+  const result=collectProposals(p,[row],cwd,data);
+  v.finish('completed',[row],result);
+  const record=()=>spawnSync(process.execPath,[entry,'--record',id],{input:JSON.stringify({summary:'LOCAL-HOST',checks:'LOCAL-TEST'}),encoding:'utf8',timeout:8000});
+  assert.equal(record().status,0);
+  assert.notEqual(record().status,0);
+  const [panel,history]=rpc([call(id),{method:'tools/call',params:{name:'tape_recent',arguments:{}}}]);
+  const detail=panel.result._meta.tapeDetails;
+  assert.equal(detail.task,'LOCAL-TASK');assert.equal(detail.host.checks,'LOCAL-TEST');
+  assert.equal(detail.entries['1.1'].activity[1].label,'LOCAL-TOOL');
+  assert.equal(detail.entries['1.1'].files[0].after,'foo = 6');
+  assert.doesNotMatch(JSON.stringify([history,panel.result.structuredContent,panel.result.content]),/LOCAL-|foo = 6/);
+  assert.doesNotMatch(readFileSync(v.path,'utf8'),/LOCAL-|foo = 6/);
 });

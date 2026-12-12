@@ -2,7 +2,7 @@
 
 Ask your current Codex session to coordinate independent reviews or a two-round discussion. Workers read the project and return evidence. The host handles decisions, approvals, edits and verification.
 
-**0.3.0 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
+**0.4.0 local development build** · [Previous v0.1.0 release](https://github.com/tape111/Tape-Plugin/releases/tag/v0.1.0) · [中文](README.md) · [Apache-2.0](LICENSE)
 
 **No Tape account or desktop installation is required.** Existing client authorizations, provider permissions, quotas and fees apply. Access to this private repository and its downloads requires GitHub permission.
 
@@ -10,7 +10,7 @@ Ask your current Codex session to coordinate independent reviews or a two-round 
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. The preview was tested on Windows x64.
 
-Install directly from this revision, or use `Tape-Plugin-0.3.0.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+Install directly from this revision, or use `Tape-Plugin-0.4.0.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path
@@ -32,13 +32,15 @@ If you used an earlier preview, first check the existing source with `codex plug
 
 Preview the same JSON with `--plan` before running it. This local check reports detected members, unavailable engines, excerpt sharing and the maximum number of worker invocations. Actual provider requests and charges can vary. A discussion needs two detected workers to start. The default time limit is 600 seconds. Set `timeoutSeconds` to an integer from 10 to 3600.
 
-For multi-worker runs in Codex Desktop, call `tape_panel` with the preflight `ticket` as the run ID before dispatch, then submit the same JSON once with `--tracks <ticket>`. Reuse of an existing track directory is refused. Never resubmit an ambiguous run. The host controls where the panel opens. The global `tape_open` entry shows up to 12 recent local runs. Switch between four layouts, focus a member, filter issues or compare both Council rounds.
+For single or multi-worker runs in Codex Desktop, call `tape_panel` with the preflight `ticket` as the run ID before dispatch, then submit the same JSON once with `--workbench <ticket>`. Reuse of an existing track directory is refused. Never resubmit an ambiguous run. The host controls where the panel opens. The global `tape_open` entry shows up to 12 recent local runs. Switch between four layouts, focus a member, filter issues or compare both Council rounds.
 
-The interactive `sidebar` file URL uses the same components in the right browser panel if the MCP panel is unavailable. The `tracks` file is a script-free alternative. No network listener is required. Approvals stay in the host chat.
+The interactive `sidebar` file URL uses the same components in the right browser panel if the MCP panel is unavailable. The `tracks` file is a script-free alternative. No network listener is required. Only the host may act on an approved change.
 
-For an inline card with `--tracks`, pass the exact `runId` to the `tape_tracks` MCP tool. Compatible hosts can show a card with automatic refresh and an issues filter. For separate temporary directories, include the returned final `board` verbatim for a snapshot. Otherwise use a status table or the local HTML page. Track files contain run metadata, stances and counts. They omit prompts, source paths, edits and replies. Check `summary` and individual receipts for partial results and missing evidence.
+For an inline card call `tape_tracks` with the run ID. The detailed workbench saves bounded tasks, tool events, replies, file diffs and host receipts in temporary files (`details.json` and `sidebar.html`). The panel reads details through tool result `_meta`. Redaction is best effort. Use `--tracks` for a status-only view of sensitive work. The `board` snapshot, recent list and `tracks.html` contain only status data.
 
-For change previews, set `proposalFiles` to 1–8 exact project-relative paths. This limits proposals, not file reads. The plugin checks source snippets, rejects ambiguous or out-of-scope edits, groups duplicates and flags conflicting alternatives for the same file. Only final-round suggestions are collected. One fenced `tape-suggestion` or `json` block is accepted. Prose before and after the block is retained. Ordinary JSON still requires an exact edit array and the original path checks. Its sources appear in `proposals.jsonSources`. Review those carefully, as JSON may be illustrative. The host can bundle compatible actions into one approval request. The host must review `proposals`, recheck the file, handle permissions, apply appropriate edits and verify them. The plugin never applies a suggestion.
+Use `proposalFiles` for 1–8 exact project-relative change targets. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
+
+The host reviews, integrates and tests within existing permissions. If a decision is needed, use `tape_confirm` once with the report's `confirmation.handle`. Supported MCP clients can return full, partial or no consent in one form. Encrypted action labels and digests are stored separately. Keep raw output private. Handles expire after 15 minutes and form requests time out after two minutes. Cancellation, timeout and refusal grant nothing. No tool applies edits or grants sandbox permissions. After verifying results, send `{"summary":"Work performed","checks":"Observed results"}` to `node $entry --record <runId>` once for a finished workbench. Refresh to see the receipt.
 
 ## Accounts, data and permissions
 
@@ -53,10 +55,10 @@ Point to the extracted entry script and run it from the target project directory
 ~~~powershell
 $entry = 'D:\Tape-Plugin\plugins\tape\skills\tape-review\scripts\review.mjs'
 node $entry --engines
-'{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}]}' | node $entry --tracks
+'{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}]}' | node $entry --workbench
 ~~~
 
-Read and write UTF-8 JSON. Use `mode` of `lead`, `council` or `discussion`. Each worker has an `agent` of `codex`, `anti`, `dsh`, `opencode` or `claude` and optional `model` and `prompt` fields. Inspect each result's `status`, `outcome` and `evidence` even when the process exits successfully. The optional `tracks` path is also printed to stderr. Native plugin installation in other hosts is unverified.
+Read and write UTF-8 JSON. Use `mode` of `lead`, `council` or `discussion`. Each worker has an `agent` of `codex`, `anti`, `dsh`, `opencode` or `claude` and optional `model` and `prompt` fields. DeepSeek Harness defaults to `deepseek-flash` with low effort. Set `effort` to `low` or `high` for DSH. Inspect each result's `status`, `outcome` and `evidence` even when the process exits successfully. The optional `tracks` path is also printed to stderr. Native plugin installation in other hosts is unverified.
 
 ## Development
 
@@ -68,7 +70,7 @@ npm.cmd run verify
 npm.cmd run package
 ~~~
 
-The archive and checksums are written to `dist`. Tests cover dispatch, permissions and the standalone script. The Codex CLI integration uses a local mock provider. Live collaboration across all five providers has not been tested.
+The archive and checksums are written to `dist`. Tests cover dispatch, permissions and the standalone script. Live DeepSeek Harness runs covered Lead, tool submissions and two-round Council. Codex protocol checks used simulated choices. Other providers and manual desktop clicks remain unverified.
 
 ## Remove
 

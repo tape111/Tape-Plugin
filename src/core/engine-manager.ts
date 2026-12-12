@@ -118,6 +118,7 @@ import { describeWorkspaceRead, readWorkspaceOption, workspaceReadFacts } from '
 import { executeWorkspaceCommand, prepareWorkspaceCommand, type CommandResult } from './workspace-command';
 import { assessWorker, workerOutcomeHint, workerEvidence } from './task-evidence';
 import { WorkspaceToolHost } from './workspace-tool';
+import { hostRequests, type ReviewActivity } from './host-requests';
 import { changedCommandArtifacts, snapshotCommandArtifacts } from './command-artifacts';
 import { restoreCodexImageOutputs } from './codex-image-output';
 import { apiCatalog, queryCodexCatalog, RefreshTracker, type CodexCatalog } from './engine-refresh';
@@ -491,6 +492,8 @@ interface EngineJobInput {
   edit?: EditContext;
   // Explicit capability. Internal reviewers, compaction and background probes receive none.
   workspaceReads?: boolean;
+  hostRequests?: ReturnType<typeof hostRequests>;
+  dshEffort?:'low'|'high';
   readSignal?: AbortSignal;
   nativeCodexAccess?: 'workspace-write';
   liveOperation?: boolean;
@@ -1028,6 +1031,7 @@ export class EngineManager {
               model: payload.model || config.defaultModel, effort: legacy.reasoningEffort ?? config.defaultReasoningEffort,
               imagePaths: payload.imagePaths,
               access: payload.nativeCodexAccess,
+              reviewRequests: !!payload.hostRequests,
               workspaceRead: payload.workspaceReads
                 ? (args, signal) => this.executeReadTool('codex', jobId, payload, args, signal)
                 : undefined,
@@ -3080,7 +3084,7 @@ export class EngineManager {
         return this.executeReadTool(agent, jobId, input, args, signal);
       }
       return this.executeWorkspaceTool(agent, jobId, input, args, signal);
-    }, !canEdit);
+    }, !canEdit, !!input.hostRequests);
   }
 
   private executeReadTool(agent: AgentId, jobId: string, input: EngineJobInput,
@@ -3088,6 +3092,9 @@ export class EngineManager {
     const stopped = signal.aborted || input.readSignal?.aborted || this.shuttingDown ||
       (input.edit && !this.editPolicyIsCurrent(input.sessionId, input.edit, signal));
     if (stopped) return {text:'This task has stopped.', failed:true};
+    if (input.hostRequests && !input.edit && Object.keys(args).length===1 && Object.hasOwn(args,'requestChanges')) {
+      return input.hostRequests.submit(args.requestChanges);
+    }
     const facts = readWorkspaceOption(args, input.cwd, this.dataDir);
     const operation = Object.hasOwn(args, 'listDirectory') ? 'listDirectory' : 'checkPath';
     const summary = facts ? describeWorkspaceRead(facts) : '无法检查此路径或参数。';
@@ -3247,20 +3254,31 @@ export class EngineManager {
   }
 
   /** Host integrations own all mutations. A worker cannot supply a policy, tool endpoint, or thread ID. */
-  async runHostReview(sessionId: string, agent: AgentId, prompt: string, model?: string, signal?: AbortSignal) {
+  async runHostReview(sessionId: string, agent: AgentId, prompt: string, model?: string, signal?: AbortSignal, targets?:string[], dshEffort?:'low'|'high', notify?:(event:ReviewActivity)=>void) {
     const session = this.sessionStore.get(sessionId);
     if (!session || !prompt.trim()) throw new Error('A review needs a session and a prompt.');
     signal?.throwIfAborted();
+    // A CLI run can start on the same tick as listen(). Wait before preparing native MCP endpoints.
+    await this.workspaceTools.ready;
+    signal?.throwIfAborted();
+    const requests=targets?.length ? hostRequests(targets,this.requireValidWorkspace(session),this.dataDir,notify) : undefined;
+    let streamed='';
     const events = new Map<string, ToolEventItem>();
     const job = this.startEngineJob(agent, {
       sessionId, messageId: newId('host-review'), cwd: this.requireValidWorkspace(session), label: 'host-review',
       prompt: ['Read-only review for a host agent. Never delegate. Return proposed changes and requests for missing permissions to the host.',
         prompt, workerOutcomeHint].join('\n\n'),
-      engineSessionId: null, workspaceReads: true, readSignal: signal, transient: true, model,
+      engineSessionId: null, workspaceReads: true, readSignal: signal, transient: true, model, hostRequests:requests,dshEffort,
     }, {
+      onStarted:()=>notify?.({kind:'start'}),
+      onSessionBound:()=>notify?.({kind:'session'}),
+      onUsage:usage=>notify?.({kind:'usage',tokens:usage.totalTokens}),
+      onTextDelta:delta=>{streamed=(streamed+delta).slice(0,12000);notify?.({kind:'reply',text:streamed});},
+      onTextReplace:text=>{streamed=text.slice(0,12000);notify?.({kind:'reply',text:streamed});},
       onToolEvent: (label, detail, status = 'done', meta) => {
         const event = makeToolEventItem(label, detail, status, meta);
         events.set(event.id, event);
+        notify?.({kind:'tool',call:event.id,state:status,text:[label,meta?.workspaceRead?.summary||meta?.filePaths?.[0]?.split(/[\\/]/).pop()].filter(Boolean).join(' · ')});
       },
     });
     const cancel = () => this.cancelJob(job.jobId);
@@ -3275,6 +3293,7 @@ export class EngineManager {
         error: error ? redactText(error).slice(0, 1500) : assessment.reason, outcome: assessment.outcome, failureKind,
         text: redactText(assessment.text).slice(0, 12000), truncated: assessment.text.length > 12000,
         evidence: workerEvidence(toolEvents), durationMs, usage,
+        nativeRequest: requests?.receipt(),
       };
     } finally { signal?.removeEventListener('abort', cancel); }
   }

@@ -1,10 +1,10 @@
-import { readFileSync, lstatSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { version } from '../../package.json';
 import { snapshot, validId, idPattern } from './snapshot';
-import { styles } from './board';
+import { widgetPage } from './sidebar';
 
 const uri='ui://tape/board-'+version+'.html';
 const resource={uri,name:'Tape tracks',mimeType:'text/html;profile=mcp-app'};
@@ -12,9 +12,17 @@ const inputSchema={type:'object',required:['runId'],additionalProperties:false,
   properties:{runId:{type:'string',pattern:idPattern,description:'Run ID returned by Tape --tracks'},
     board:{type:'object',description:'Optional final board copied verbatim from this review, for hosts with separate temporary directories. Never send results or prompts.'}}};
 const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
+const panelMeta=(type:'thread'|'global')=>({ui:{resourceUri:uri},'openai/ui':{entrypoints:[{type}]},
+  'openai/outputTemplate':uri,'openai/widgetAccessible':true});
 const tools=[
   {name:'tape_tracks',title:'Tape · 协作轨道',description:'Show the status of an existing Tape run. Does not launch models or approve work.',inputSchema,annotations,
     _meta:{ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}},
+  {name:'tape_panel',title:'Tape · 对话轨道',description:'Open the Tape thread panel with a --plan ticket before dispatch, or an existing run ID. Does not dispatch or authorize work.',
+    inputSchema:{...inputSchema,required:[]},annotations,_meta:panelMeta('thread')},
+  {name:'tape_open',title:'Tape · 协作轨道',description:'Open the local Tape tracks workspace.',inputSchema:{type:'object',properties:{},additionalProperties:false},
+    annotations,_meta:panelMeta('global')},
+  {name:'tape_recent',title:'Recent Tape runs',description:'List recent local status snapshots for the panel only.',
+    inputSchema:{type:'object',properties:{},additionalProperties:false},annotations,_meta:{ui:{visibility:['app']},'openai/widgetAccessible':true}},
   {name:'tape_refresh',title:'Refresh Tape status',description:'Refresh the current tracks widget.',inputSchema,annotations,
     _meta:{ui:{visibility:['app']},'openai/widgetAccessible':true}},
 ];
@@ -30,16 +38,16 @@ function readBoard(id:unknown) {
   if(board.runId!==id) throw Error();
   return board;
 }
-function resourceText() {
-  const code=readFileSync(join(import.meta.dirname,'widget.js'),'utf8').replaceAll('</script','<\\/script');
-  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+
-    `body{background:transparent}main{padding:12px}h1{font-size:20px}.title{margin:11px 0 8px}.rail{margin-bottom:13px}
-    .sheet .grid{padding:8px 10px}.chip{padding:5px 3px}footer,.notice{margin-top:10px}.notice{font-size:13px}
-    .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.actions:has(button:not([hidden])){margin-top:10px}
-    button{color:var(--ink);background:var(--paper);font:inherit;font-size:13px;border:1px solid var(--line);padding:5px 12px;border-radius:9px;cursor:pointer}
-    button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--green)}button:disabled{opacity:.6;cursor:wait}
-    </style><main><section id="board" aria-live="polite">正在读取协作轨道…</section>
-    <div class="actions"><button id="filter" hidden>只看异常</button><button id="refresh" hidden>刷新</button></div></main><script>`+code+'</script></html>';
+// Opt-in only, scoped to local status files. No task text or workspace paths.
+function recent() {
+  const dirs=readdirSync(tmpdir(),{withFileTypes:true})
+    .filter(d=>d.isDirectory() && d.name.startsWith('tape-tracks-') && validId(d.name.slice(12)));
+  const latest=dirs.flatMap(d=>{
+    try{return [{name:d.name,updated:lstatSync(join(tmpdir(),d.name)).mtimeMs}];}catch{return [];}
+  }).sort((a,b)=>b.updated-a.updated).slice(0,24);
+  return latest.flatMap(d=>{
+    try { return [readBoard(d.name.slice(12))]; } catch { return []; }
+  }).sort((a,b)=>b.updated-a.updated).slice(0,12);
 }
 
 type Request = {id?:string|number;method:string;params?:{protocolVersion?:string;uri?:string;name?:string;arguments?:Record<string,unknown>}};
@@ -53,15 +61,23 @@ function dispatch({method,params}:Request) {
     case 'resources/templates/list':return {resourceTemplates:[]};
     case 'resources/read':
       if(params?.uri!==uri)throw Error();
-      return {contents:[{...resource,text:resourceText(),_meta:{ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[]}}}}]};
+      return {contents:[{...resource,text:widgetPage(),_meta:{'openai/ui':{preferredDisplayMode:'fullscreen',availableDisplayModes:['inline','fullscreen']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[]}}}}]};
     case 'tools/call':
       if(!tools.some(t=>t.name===params?.name))throw Error();
       try{
-        const args=params?.arguments;
+        const args=params?.arguments??{};
+        const name=params?.name;
+        if(name==='tape_recent' || name==='tape_open' || (name==='tape_panel' && !Object.keys(args).length)){
+          if(Object.keys(args).length)throw Error();
+          return {structuredContent:name==='tape_recent'?{recent:recent()}:{picker:true},
+            content:[{type:'text',text:'Tape · 协作轨道'}]};
+        }
         if(!args || !validId(args.runId) || Object.keys(args).some(k=>k!=='runId' && k!=='board'))throw Error();
         let board,offline=false;
         try{board=readBoard(args.runId);}catch{
-          if(params?.name!=='tape_tracks' || !args.board)throw Error();
+          if(name==='tape_panel' && args.board===undefined) return {
+            structuredContent:{waiting:true,runId:args.runId}, content:[{type:'text',text:'Tape · 等待派发'}]};
+          if((name!=='tape_tracks' && name!=='tape_panel') || !args.board)throw Error();
           board=snapshot(args.board);
           if(board.runId!==args.runId || board.end==='running')throw Error();
           offline=true;

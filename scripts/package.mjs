@@ -16,7 +16,7 @@ await buildPlugin();
 for (const path of [
   '.agents/plugins/marketplace.json', 'plugins/tape/plugin.json',
   'plugins/tape/skills/tape-review/SKILL.md', 'plugins/tape/skills/tape-review/agents/openai.yaml',
-  entry, server, widget, 'plugins/tape/mcp.json', 'README.md', 'README.en.md', 'LICENSE', 'NOTICE',
+  entry, server, widget, 'plugins/tape/mcp.json', 'plugins/tape/THIRD_PARTY_NOTICES.txt', 'README.md', 'README.en.md', 'LICENSE', 'NOTICE',
 ]) cpSync(join(root, path), join(dir, path));
 
 // Always archive a fresh directory so a repeated build cannot retain old files.

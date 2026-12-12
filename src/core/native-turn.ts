@@ -461,9 +461,6 @@ export function nativeImageBlocks(paths: string[] = []) {
   });
 }
 
-const ANTIGRAVITY_QUOTA_NOTICE =
-  /^⚠\uFE0F?\s+Individual quota reached\.(?:\s+Please upgrade your subscription to increase your limits\.)?(?:\s+Resets in (?:\d+[dhms]\s*)+\.)?$/i;
-
 export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeTurnConnection {
   return jsonRpcTurn(io, (rpc) => {
     let sessionId = '';
@@ -509,10 +506,6 @@ export function antigravityNativeTurn(io: NativeTurnIO, input: AcpTurn): NativeT
       const serviceFailure = providerFailure(notice);
       if (serviceFailure) {
         rpc.finish(serviceFailure);
-        return;
-      }
-      if (notice && ANTIGRAVITY_QUOTA_NOTICE.test(notice)) {
-        rpc.finish(notice);
         return;
       }
       rpc.finish(turnError ?? (unansweredPolicyFailure

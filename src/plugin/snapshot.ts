@@ -17,10 +17,16 @@ export function snapshot(data:unknown):Board {
   const b=data as Board;
   if(!b || !validId(b.runId) || !Array.isArray(b.lanes) || !b.lanes.length || b.lanes.length>5) throw Error('Invalid tracks');
   const mode=one(b.mode,['lead','discussion']);
-  const lanes=b.lanes.map(l=>{
+  const lanes=b.lanes.map((l,i)=>{
     if(!isAgentId(l.agent) || !Array.isArray(l.phases) || l.phases.length!==(mode==='lead'?1:2)) throw Error('Invalid lane');
-    return {agent:l.agent,phases:l.phases.map((p:Phase)=>({
+    if(l.dependsOn!==undefined && (mode!=='lead' || !Array.isArray(l.dependsOn) ||
+        l.dependsOn.length>i || l.dependsOn.some(n=>num(n)<1 || n>i)))throw Error('Invalid dependencies');
+    return {agent:l.agent,dependsOn:l.dependsOn?.slice(),changes:l.changes===undefined?undefined:num(l.changes),
+      rejected:l.rejected===undefined?undefined:num(l.rejected),phases:l.phases.map((p:Phase)=>({
       status:one(p.status,Object.keys(names)),ms:num(p.ms),
+      stance:p.stance===undefined?undefined:one(p.stance,['approve','amend','object']),
+      tokens:p.tokens===undefined?undefined:num(p.tokens),reads:p.reads===undefined?undefined:num(p.reads),
+      tools:p.tools===undefined?undefined:num(p.tools),errors:p.errors===undefined?undefined:num(p.errors),
       evidence:p.evidence===undefined?undefined:one(p.evidence,['verified','reported','blocked','partial']),
     }))};
   });

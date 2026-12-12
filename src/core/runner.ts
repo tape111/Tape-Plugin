@@ -1,4 +1,4 @@
-import { providerFailure } from '../shared/provider-notice';
+import { providerFailure, quotaNotice } from '../shared/provider-notice';
 import { progressOnly } from './task-evidence';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { detectRateLimit, isBenignCodexConfigWarning } from './adapters/rate-limit';
@@ -509,7 +509,7 @@ export class AgentRunner<TPayload extends BaseJobPayload> {
       const finalText = finalized.finalText ?? state.finalText ?? state.streamedText ?? '';
       const hasFinalText = finalText.trim().length > 0;
       const approvalBlocked = state.failureKind === 'approval_blocked';
-      const isRateLimited = !approvalBlocked && Boolean(finalized.rateLimited || state.rateLimited);
+      const isRateLimited = !approvalBlocked && Boolean(finalized.rateLimited || state.rateLimited || quotaNotice(finalText));
       const explicitError = finalized.error ?? state.errorText ?? providerFailure(finalText) ??
         (code !== 0 || !hasFinalText ? resumeDiagnostic : undefined) ?? null;
       const emptyOutputError = !wasCanceled && !isRateLimited && code === 0 && !explicitError

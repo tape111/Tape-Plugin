@@ -1,0 +1,358 @@
+/* Extracted from Tape styles.css and desktop-ui.css */
+:root {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', var(--font-sans);
+  --bg-chrome: #191b1d;
+  --bg-sidebar: #1b1e20;
+  --bg-canvas: #222426;
+  --bg-surface: #2b2e30;
+  --bg-elevated: #303436;
+  --bg-inset: #191c1e;
+  --bg-user-bubble: #343a3b;
+  --bg-code: #1b1e20;
+  --text-primary: #f0f3f4;
+  --text-secondary: #c5cccf;
+  --text-muted: #a1acb0;
+  --border-hairline: #ffffff16;
+  --border-subtle: #ffffff26;
+  --stage-glow: none;
+  --chrome-sheen: none;
+  --tape-brand: #abdfcb;
+  --motion-enter: 210ms;
+  --motion-ease: cubic-bezier(.2,.74,.2,1);
+  --bg-active: rgba(255, 255, 255, 0.078);
+  --accent-primary: #f1f3f7;
+  --anti: #7aafff;
+  --codex: #4bd6a1;
+  --dsh: #b39aff;
+  --opencode: #7ecbdd;
+  --claude: #efa287;
+  --danger: #ff7b84;
+  --warn: #f5b454;
+}
+
+:root[data-theme='light'] {
+  --bg-chrome: #f5f6f7;
+  --bg-sidebar: #f4f5f6;
+  --bg-canvas: #fbfcfc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-inset: #eff1f2;
+  --bg-user-bubble: #edf1f2;
+  --bg-code: #f0f3f4;
+  --text-primary: #1c2429;
+  --text-secondary: #49575f;
+  --text-muted: #63707a;
+  --border-hairline: #1b2d1e18;
+  --border-subtle: #1b2d1e27;
+  --stage-glow: none;
+  --chrome-sheen: none;
+  --tape-brand: #165845;
+  --bg-active: rgba(17, 24, 39, 0.072);
+  --accent-primary: #17191f;
+  --anti: #2f6fed;
+  --codex: #0f8f68;
+  --dsh: #7452d6;
+  --opencode: #156783;
+  --claude: #9c4a30;
+  --danger: #d93b45;
+  --warn: #c47a12;
+}
+
+@keyframes tape-flow {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.85;
+  }
+  75% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateX(460%);
+    opacity: 0;
+  }
+}
+
+@keyframes tapeReelSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes antiStarBreathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes antiCorePulse {
+  0%,
+  100% {
+    transform: scale(0.82);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+@keyframes codexCursorBlink {
+  0%,
+  44% {
+    opacity: 1;
+  }
+  50%,
+  68% {
+    opacity: 0.18;
+  }
+  74%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes codexChevronNudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(1.1px);
+  }
+}
+
+@keyframes dshWaveRipple {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(-1.15px);
+    opacity: 1;
+  }
+}
+
+
+.agent-icon {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+.agent-icon--anti {
+  color: var(--anti);
+}
+
+.agent-icon--codex {
+  color: var(--codex);
+}
+
+.agent-icon--dsh {
+  color: var(--dsh);
+}
+
+.agent-icon-star,
+.agent-icon-core,
+.agent-icon-chevron,
+.agent-icon-cursor,
+.agent-icon-wave {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.agent-icon-hex {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Antigravity: the outer star breathes, the centre pulses. */
+.agent-icon--anti.is-animated .agent-icon-star {
+  animation: antiStarBreathe 3.4s ease-in-out infinite;
+}
+
+.agent-icon--anti.is-animated .agent-icon-core {
+  animation: antiCorePulse 2.2s ease-in-out infinite;
+}
+
+/* Codex: terminal cursor + chevron move, the hex frame stays still. */
+.agent-icon--codex.is-animated .agent-icon-cursor {
+  animation: codexCursorBlink 1.15s steps(1, end) infinite;
+}
+
+.agent-icon--codex.is-animated .agent-icon-chevron {
+  animation: codexChevronNudge 2.8s ease-in-out infinite;
+}
+
+.agent-icon--codex .agent-icon-hex {
+  animation: none;
+  transform: none;
+}
+
+/* DSH: three layers ripple bottom-up, staggered by 160ms. */
+.agent-icon--dsh.is-animated .agent-icon-wave-1,
+.agent-icon--dsh.is-animated .agent-icon-wave-2,
+.agent-icon--dsh.is-animated .agent-icon-wave-3 {
+  animation: dshWaveRipple 2.1s ease-in-out infinite;
+}
+
+.agent-icon--dsh.is-animated .agent-icon-wave-1 {
+  animation-delay: 0s;
+}
+
+.agent-icon--dsh.is-animated .agent-icon-wave-2 {
+  animation-delay: 0.16s;
+}
+
+.agent-icon--dsh.is-animated .agent-icon-wave-3 {
+  animation-delay: 0.32s;
+}
+
+
+.wb-reel-wheel {
+  transform-box: view-box;
+}
+
+.wb-reel-wheel.is-spinning {
+  animation: tapeReelSpin 2.4s linear infinite;
+}
+
+
+.task-state {
+  --signal-color: var(--text-muted);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--signal-color);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.task-state[data-agent='anti'] { --signal-agent: var(--anti); }
+.task-state[data-agent='codex'] { --signal-agent: var(--codex); }
+.task-state[data-agent='dsh'] { --signal-agent: var(--dsh); }
+.task-state[data-agent='opencode'] { --signal-agent: var(--opencode); }
+.task-state[data-agent='claude'] { --signal-agent: var(--claude); }
+.task-state:is([data-state='running'],[data-state='unread'],[data-state='completed']) { --signal-color: var(--signal-agent,var(--text-secondary)); }
+.task-state[data-state='running']:not([data-agent]) { --signal-color: var(--tape-brand); }
+.task-state[data-state='waiting'] { --signal-color: var(--warn); }
+.task-state:is([data-state='failed'],[data-state='limited']) { --signal-color: var(--danger); }
+.task-state-label { font-size: 11px; line-height: 1.35; }
+
+
+.task-signal {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 12px;
+  height: 13px;
+}
+.task-signal i { display: none; }
+.task-signal::before, .task-signal::after { position: absolute; box-sizing: border-box; }
+.task-state:is([data-state='idle'],[data-state='offline']) .task-signal::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.task-state[data-state='offline'] .task-signal::before { background: none; border: 1px solid currentColor; }
+.task-state[data-state='queued'] .task-signal::before, .task-state[data-state='queued'] .task-signal::after {
+  content: ''; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 1px; left: 1px; top: 2px;
+}
+.task-state[data-state='queued'] .task-signal::after { left: 4px; top: 5px; background: var(--bg-surface); }
+.task-state[data-state='waiting'] .task-signal::before { content: ''; width: 11px; height: 11px; border: 1px solid currentColor; border-radius: 3px; }
+.task-state[data-state='waiting'] .task-signal i:nth-child(-n+2) { display: block; width: 2px; height: 5px; background: currentColor; }
+.task-state:is([data-state='unread'],[data-state='failed'],[data-state='limited'],[data-state='stopped']) .task-signal::before {
+  content: ''; width: 10px; height: 10px; border: 1px solid currentColor; border-radius: 50%;
+}
+.task-state[data-state='unread'] .task-signal::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.task-state[data-state='stopped'] .task-signal::after { content: ''; width: 4px; height: 4px; border-radius: 1px; background: currentColor; }
+.task-state:is([data-state='partial'],[data-state='blocked']) { --signal-color: var(--warn); }
+.task-state[data-state='reported'] { --signal-color: var(--text-secondary); }
+.task-state:is([data-state='reported'],[data-state='partial'],[data-state='blocked']) .task-signal::before {
+  content: ''; width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 50%;
+}
+.task-state[data-state='partial'] .task-signal::before { background: linear-gradient(to right, currentColor 50%, transparent 50%); }
+.task-state[data-state='blocked'] .task-signal::after { content: ''; width: 5px; border-top: 1.5px solid currentColor; }
+.wb-track-queue { flex: none; padding: 5px 12px; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.task-state[data-state='failed'] .task-signal::after { content: '!'; font: 700 8px/1 "Segoe UI", sans-serif; }
+.task-state[data-state='limited'] .task-signal::after { content: ''; width: 5px; height: 1px; background: currentColor; }
+.task-state[data-state='completed'] .task-signal::before {
+  content: ''; width: 8px; height: 5px; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(-45deg);
+}
+.task-state[data-state='running'][data-agent='anti'] .task-signal::before {
+  content: ''; width: 10px; height: 10px; top: 0; background: currentColor;
+  clip-path: polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);
+  animation: tape-float 1.9s ease-in-out infinite;
+}
+.task-state[data-state='running'][data-agent='anti'] .task-signal::after {
+  content: ''; width: 7px; height: 1.5px; bottom: 1px; background: currentColor; border-radius: 2px;
+  animation: tape-ground 1.9s ease-in-out infinite;
+}
+.task-state[data-state='running'][data-agent='codex'] .task-signal i {
+  display: block; width: 2px; height: 7px; border-radius: 1px; background: currentColor; animation: tape-scan 1.35s ease-in-out infinite;
+}
+.task-state[data-state='running'][data-agent='codex'] .task-signal i:nth-child(2) { height: 10px; animation-delay: .15s; }
+.task-state[data-state='running'][data-agent='codex'] .task-signal i:nth-child(3) { height: 6px; animation-delay: .3s; }
+.task-state[data-state='running'][data-agent='dsh'] .task-signal i {
+  display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; animation: tape-wave 1.6s ease-in-out infinite;
+}
+.task-state[data-state='running'][data-agent='dsh'] .task-signal i:nth-child(2) { animation-delay: .15s; }
+.task-state[data-state='running'][data-agent='dsh'] .task-signal i:nth-child(3) { animation-delay: .3s; }
+.task-state[data-state='running'][data-agent='opencode'] .task-signal::before {
+  content: ''; width: 10px; height: 10px; border: 1px solid currentColor;
+  border-block-start-color: transparent; border-radius: 2px;
+}
+.task-state[data-state='running'][data-agent='opencode'] .task-signal::after {
+  content: ''; width: 6px; height: 1.5px; border-radius: 2px; background: currentColor;
+  animation: tape-code-scan 1.7s ease-in-out infinite;
+}
+.task-state[data-state='running'][data-agent='claude'] .task-signal::before {
+  content: ''; width: 10px; height: 10px; background: currentColor;
+  clip-path: polygon(43% 0,57% 0,56% 39%,83% 11%,92% 20%,64% 44%,100% 44%,100% 56%,64% 56%,92% 80%,83% 89%,56% 61%,57% 100%,43% 100%,44% 61%,17% 89%,8% 80%,36% 56%,0 56%,0 44%,36% 44%,8% 20%,17% 11%,44% 39%);
+  animation: tape-sun-breathe 2.1s ease-in-out infinite;
+}
+.task-state[data-state='running']:not([data-agent]) .task-signal::before {
+  content: ''; width: 5px; height: 5px; background: currentColor; border-radius: 50%;
+}
+.task-state[data-state='running']:not([data-agent]) .task-signal::after {
+  content: ''; width: 10px; height: 10px; border: 1px solid currentColor; border-radius: 50%; opacity: .5;
+  animation: tape-status-breathe 2.2s ease-in-out infinite;
+}
+
+.agent-icon--anti.is-animated :is(.agent-icon-star,.agent-icon-core) { animation: tape-float 1.9s ease-in-out infinite; }
+.agent-icon--anti.is-animated .agent-icon-ground { transform-origin: center; animation: tape-ground 1.9s ease-in-out infinite; }
+.agent-icon--opencode { color: var(--opencode); }
+.agent-icon--claude { color: var(--claude); }
+.agent-icon--opencode.is-animated .agent-icon-code-line { animation: tape-code-scan 1.7s ease-in-out infinite; }
+.agent-icon--opencode.is-animated .agent-icon-code-corner { animation: tape-code-marker 1.7s ease-in-out infinite; }
+.agent-icon--claude.is-animated :is(.agent-icon-sun-rays, .agent-icon-sun-core) {
+  transform-origin: center; transform-box: fill-box; animation: tape-sun-breathe 2.1s ease-in-out infinite;
+}
+.agent-icon--claude.is-animated .agent-icon-sun-core { animation-delay: -.35s; }
+
+@keyframes tape-float { 0%,100% { transform: translateY(.5px); } 50% { transform: translateY(-1.6px); } }
+@keyframes tape-ground { 0%,100% { transform: scaleX(1); opacity: .8; } 50% { transform: scaleX(.55); opacity: .45; } }
+@keyframes tape-scan { 0%,70%,100% { transform: scaleY(.65); } 35% { transform: scaleY(1); } }
+@keyframes tape-wave { 0%,60%,100% { transform: translateY(1px); } 30% { transform: translateY(-2px); } }
+@keyframes tape-code-scan { 0%,100% { transform: translateY(1px); opacity: .65; } 50% { transform: translateY(-2px); opacity: 1; } }
+@keyframes tape-code-marker { 0%,100% { opacity: .6; } 50% { opacity: 1; } }
+@keyframes tape-sun-breathe { 0%,100% { transform: scale(.88); opacity: .72; } 50% { transform: scale(1.1); opacity: 1; } }
+@keyframes tape-status-breathe { 0%,100% { transform: scale(.84); opacity: .55; } 56% { transform: scale(1.15); opacity: .23; } }
+@keyframes tape-status-settle { from { transform: scale(.86); opacity: .66; } to { transform: scale(1); opacity: 1; } }
+@keyframes tape-preview-arrive { from { transform: translateX(-3px); opacity: .72; } to { transform: translateX(0); opacity: 1; } }
+@keyframes tape-spin { to { transform: rotate(360deg); } }

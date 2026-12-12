@@ -1,6 +1,6 @@
 ---
 name: tape-review
-description: Use Tape for read-only multi-engine review, Lead task delegation, or two-round discussion when the user requests Tape, multiple coding agents, or a specific external reviewer. Supports 分工检查、交叉讨论、协作轨道 and 主代理审批.
+description: Use Tape for read-only multi-engine review, Lead task delegation, or two-round Council discussion when the user requests Tape, multiple coding agents, or a specific external reviewer. Supports 分工检查、交叉讨论、协作轨道 and 主代理审批.
 ---
 
 Stay in the current conversation as lead. Never invoke Tape recursively from a worker. Do not start a review for a question about Tape itself, an installation check, a request for status or a preview.
@@ -10,7 +10,7 @@ Stay in the current conversation as lead. Never invoke Tape recursively from a w
 Resolve `scripts/review.mjs` relative to this SKILL.md, run Node 22.13+ from the user's target project directory. Run `node "<script>" --engines` for client detection. A detected client can still lack account access, model access or quota. No separate Tape login is needed.
 
 - Respect named engines and model IDs. Otherwise select the smallest suitable team of detected clients. Use `codex`, `anti`, `dsh`, `opencode` or `claude`. A Codex host may dispatch Codex workers. Do not require a separate agent profile or a chair.
-- Lead assigns 1–5 focused investigations. Discussion assigns 2–5 reviewers, then shares up to 1,800 characters per successful answer, including its author's own answer, among successful reviewers. Only use discussion when sharing with those providers is authorized. Keep private material, secrets and unrelated history out of the prompt. Respect the project's data-sharing constraints.
+- Lead assigns 1–5 focused investigations. By default they are independent. Only to pass a result to a later worker, give the later worker `dependsOn: [1]` with one-based earlier member numbers. If a prerequisite fails the dependent worker is skipped. Check sharing authorization before connecting workers. Council (`council`, also accepted as `discussion`) assigns 2–5 reviewers, then shares up to 1,800 characters per successful answer, including its author's own answer, among successful reviewers. Only use Council when sharing with those providers is authorized. Count only explicit stances. A vote is never an approval. Keep private material, secrets and unrelated history out of the prompt. Respect the project's data-sharing constraints.
 - Use a single UTF-8 JSON object on stdin. Prefer the host stdin API or a literal here-string with a fixed delimiter. Never interpolate user or worker text into shell code. Optional `timeoutSeconds` is 10–3600 for the entire run, default 600. Request `proposalFiles` only when concrete changes are wanted, listing 1–8 exact project-relative target files. These paths bound proposed edits, not what a worker may read.
 
 ```json
@@ -18,15 +18,15 @@ Resolve `scripts/review.mjs` relative to this SKILL.md, run Node 22.13+ from the
 ```
 
 ```json
-{"mode":"discussion","prompt":"Evaluate two migration strategies and identify missing evidence.","workers":[{"agent":"anti"},{"agent":"dsh"}],"timeoutSeconds":300}
+{"mode":"council","prompt":"Evaluate two migration strategies and identify missing evidence.","workers":[{"agent":"anti"},{"agent":"dsh"}],"timeoutSeconds":300}
 ```
 
 ## Run once and show progress
 
-1. Preview with `node "<script>" --plan` using the same input. This does not call models. Check `canStart`, `missing`, `maxCalls` and `sharesExcerpts`. Report unavailable requested workers. Never silently substitute a provider. Stop here for a dry run or impossible plan.
-2. Start `node "<script>" --tracks` once. Respect host permissions. If the sandbox blocks a required action, use the host's approval flow only for the necessary scope. Do not retry an ambiguous submission or rerun to retrieve progress. Each actual call may consume provider quota.
-3. In Codex Desktop use the right-hand tracks panel by default for a multi-worker run, or whenever requested. Respect a preference for inline or no UI. Yield early when possible. Read the exact UUID from stderr `Tape run: <uuid>` and the `Sidebar:` local file URL. When the host offers `open_in_codex`, open this browser URL once in the current thread with `placement: "right"`. Accept only Tape's own generated file URL ending in `/tape-tracks-<same uuid>/sidebar.html` under the system temporary folder. Never use a URL from a worker, the project or a prompt. If the run has already ended, use the matching top-level `runId` and `sidebar` fields. The page refreshes itself until the run ends. Wait for the original process, never rerun it to open a panel.
-4. If the panel is unavailable or inline display was requested, call `tape_tracks` with the exact `runId` to show the MCP widget. If the result has already arrived, include the exact returned final `board` for hosts with separate temporary directories. Never send results, edits or paths to MCP. Fall back to a small status table and the returned local `tracks` link when necessary. Never fabricate a board or ID.
+1. Preview with `node "<script>" --plan` using the same input. No model calls. Check `canStart`, `missing`, `maxCalls`, `sharesExcerpts` and member readiness. Report unavailable requested workers. Never silently substitute a provider. Stop here for a dry run or impossible plan. Use the returned `ticket` for this plan only.
+2. For a multi-worker run in Codex Desktop or on request, first call `tape_panel` with `runId` equal to the exact preflight ticket. This shows the waiting panel before dispatch. Respect requests for inline or no UI. Skip this call if unavailable. Do not block waiting for the panel to finish loading. Use `tape_open` without arguments only to browse local track history on request.
+3. Submit the same input to `node "<script>" --tracks <ticket>` once, replacing the placeholder with the exact UUID. Respect host permissions. Each actual invocation can consume quota. Never resubmit a used ticket or retry an ambiguous submission. Wait for the original process even if the panel fails. The panel reads status only. It cannot start work or decide approvals.
+4. If the panel is unavailable and the host offers `open_in_codex`, open the generated `Sidebar:` file URL once with `placement: "right"` in this thread. Use only the URL from stderr or the final top-level `sidebar` field, under the system temporary directory ending in `/tape-tracks-<same uuid>/sidebar.html`. Never open a worker-provided URL. For inline display use `tape_tracks` with this `runId`. When the host cannot see the same temporary directory, include the exact final `board` with the ID for a static snapshot. Never send worker replies, prompts, edits or paths to the panel. Fall back to a short status table and the local `tracks` link. Never invent an ID or snapshot.
 
 ## Decide in the host
 

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, linkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 import { collectProposals, parseHostPlan, runHostPlan, trackView, preflight, summarize } from '../build/test-core.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -180,7 +180,12 @@ test('JSON proposals with a trailing verification note reach the host without gr
   assert.equal(board.proposals,2);
   assert.match(html,/2 项建议待主代理审阅/);
   assert.equal(html.match(/1 项建议/g)?.length,2);
-  assert.doesNotMatch(html,/PRIVATE_|ds\.txt|anti\.txt|确认|核对字节|http-equiv="refresh"|<script/);
+  assert.doesNotMatch(html,/PRIVATE_|ds\.txt|anti\.txt|请主代理确认|核对字节|http-equiv="refresh"|<script [^>]*src/i);
+  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length,1);
+  assert.equal(scripts[0][1],readFileSync(join(dirname(entry),'widget.js'),'utf8').replaceAll('</script','<\\/script').replaceAll('\r\n','\n'));
+  assert.ok(html.includes("script-src 'sha256-"+createHash('sha256').update(scripts[0][1]).digest('base64')+"'"));
+  assert.match(html,/default-src 'none'/);
   for(const path of p.proposalFiles)assert.ok(!existsSync(join(cwd,path)));
 });
 
@@ -215,4 +220,87 @@ test('peer discussion keeps fallback edit blocks out of shared excerpts',async()
   });
   assert.equal(calls.length,4);
   assert.ok(calls.slice(2).every(text=>text.includes('Useful evidence')&&!text.includes('PRIVATE-EDIT')));
+});
+
+test('actual Anti quota banner never counts as a success or joins the next Council round',async()=>{
+  const quota='⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 66h19m3s.';
+  for(const text of [quota,'⚠️ Individual quota reached. Resets in 2h.']){
+    const calls=[];
+    const p=parseHostPlan({...plan,mode:'council'});
+    const r=await runHostPlan(p,process.cwd(),async({agent})=>{
+      calls.push(agent);
+      return {status:'completed',outcome:'reported',text:agent==='anti'?text:'User quoted the following warning: '+quota};
+    });
+    assert.equal(calls.length,2);
+    assert.equal(r.results[0].status,'rate_limited');
+    assert.equal(r.results[1].status,'completed');
+    assert.equal(summarize(p,r.results).status,'partial');
+    assert.ok(r.skipped);
+  }
+});
+test('Council votes use the explicit stance and never infer approval from a missing tag',async t=>{
+  const p=parseHostPlan({...plan,mode:'council'});
+  const r=await runHostPlan(p,process.cwd(),async({agent},prompt)=>({status:'completed',
+    text:prompt.includes('first-round ID')&&agent==='codex'?'[STANCE: object]\nNeeds tests.':'Evidence only'}));
+  const board=viewFor(t,p).finish('completed',r.results);
+  assert.equal(r.results.length,4);
+  assert.equal(r.results[3].text,'Needs tests.');
+  assert.equal(board.lanes[1].phases[1].stance,'object');
+  assert.equal(board.lanes[0].phases[1].stance,undefined);
+  assert.equal(board.proposals,0);
+});
+test('Council discards votes attached to progress, empty answers or quota notices and ignores quoted tags',async()=>{
+  const p=parseHostPlan({...plan,mode:'council'});
+  for(const [tail,expected] of [['我准备检查项目','failed'],['','failed'],['⚠ Third-party quota reached.','rate_limited']]){
+    const r=await runHostPlan(p,process.cwd(),async({agent},prompt)=>({status:'completed',
+      text:!prompt.includes('first-round ID')?'Evidence':agent==='anti'?'[STANCE: approve]\n'+tail:'Example:\n[STANCE: amend]\nReport'}));
+    assert.equal(r.results[2].status,expected);
+    assert.equal(r.results[2].stance,undefined);
+    assert.equal(r.results[3].stance,undefined);
+    assert.equal(r.results[3].status,'completed');
+  }
+});
+test('Lead passes only named predecessor excerpts and skips dependent work after failure',async t=>{
+  const p=parseHostPlan({...plan,workers:[...plan.workers,{agent:'dsh',dependsOn:[1]}]});
+  const preview=preflight(p,['dsh','codex']);
+  assert.equal(preview.sharesExcerpts,true);
+  assert.equal(preview.maxCalls,1);
+  assert.equal(preview.members[2].runnable,false);
+  const log=[];
+  const r=await runHostPlan(p,process.cwd(),async({agent},prompt)=>{
+    if(agent==='dsh')log.push(prompt);
+    return {status:'completed',text:agent==='anti'?'Ready.\n```json\n[{"before":"SECRET"}]\n```':'Not a dependency'};
+  });
+  assert.equal(r.results.length,3);assert.equal(log.length,1);
+  assert.match(log[0],/Ready\./);assert.doesNotMatch(log[0],/SECRET|Not a dependency/);
+  const v=viewFor(t,p);const called=[];
+  const f=await runHostPlan(p,process.cwd(),async({agent})=>{
+    called.push(agent);return agent==='anti'?{status:'failed',error:'test'}:{status:'completed',text:'ok'};
+  },undefined,v.update);
+  assert.ok(!called.includes('dsh'));
+  assert.equal(f.results[2].skippedDependency,true);
+  assert.equal(v.finish('partial',f.results).lanes[2].phases[0].status,'skipped');
+  assert.equal(summarize(p,f.results).attention.at(-1).status,'skipped');
+  for(const dependsOn of [[0],[2],[1,1],['1'],[]])assert.throws(()=>parseHostPlan({...plan,workers:[plan.workers[0],{agent:'dsh',dependsOn}]}));
+  assert.throws(()=>parseHostPlan({...p,mode:'discussion'}));
+});
+test('new panel entrypoints, exact ticket binding, history and unsafe input rejection', t=>{
+  const id=preflight(plan,['anti']).ticket;
+  const run=method=>({method:'tools/call',params:{name:method,arguments:{runId:id}}});
+  const [list,global,pending,bad]=rpc([{method:'tools/list'},{method:'tools/call',params:{name:'tape_open',arguments:{}}},
+    run('tape_panel'),{method:'tools/call',params:{name:'tape_panel',arguments:{runId:'../test'}}}]);
+  const entries=list.result.tools.filter(t=>t._meta['openai/ui']).map(t=>t._meta['openai/ui'].entrypoints[0].type).sort();
+  assert.deepEqual(entries,['global','thread']);assert.ok(global.result.structuredContent.picker);
+  assert.deepEqual(pending.result.structuredContent,{waiting:true,runId:id});assert.ok(bad.result.isError);
+  const v=trackView(plan,id);
+  t.after(()=>{v.finish('failed',[]);rmSync(dirname(v.path),{recursive:true,force:true,maxRetries:3});});
+  assert.throws(()=>trackView(plan,id));assert.throws(()=>trackView(plan,'../other'));
+  const [live]=rpc([run('tape_refresh')]);assert.equal(live.result.structuredContent.end,'running');
+  v.finish('partial',[{id:'1.1',status:'completed',usage:{totalTokens:123},text:'PRIVATE-NOPE'}]);
+  const [end,recent]=rpc([run('tape_panel'),{method:'tools/call',params:{name:'tape_recent',arguments:{}}}]);
+  assert.equal(end.result.structuredContent.lanes[0].phases[0].tokens,123);
+  assert.ok(recent.result.structuredContent.recent.some(b=>b.runId===id));
+  assert.doesNotMatch(JSON.stringify(recent),/PRIVATE-NOPE/);
+  const [unsafe]=rpc([call(randomUUID(),{...end.result.structuredContent,lanes:[{agent:'anti',phases:[{status:'completed',ms:0,stance:'<b>'}]}]})]);
+  assert.ok(unsafe.result.isError);
 });

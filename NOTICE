@@ -7,3 +7,7 @@ The independent package, build, documentation and tests were adapted for this
 distribution. Both projects are distributed under Apache License 2.0.
 The bundled JavaScript entry is generated from the source included here.
 Model clients and their respective credentials are not included.
+
+The track UI incorporates components and styles from the Tape desktop client.
+See plugins/tape/THIRD_PARTY_NOTICES.txt for licenses of the bundled React,
+React DOM, Scheduler and Lucide React libraries.

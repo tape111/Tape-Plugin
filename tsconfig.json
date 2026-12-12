@@ -12,6 +12,7 @@
       "DOM.Iterable"
     ],
     "strict": true,
+    "jsx": "react-jsx",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
@@ -20,6 +21,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "src/**/*.tsx",
     "test/exports.ts"
   ]
 }

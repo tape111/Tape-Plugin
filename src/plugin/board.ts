@@ -4,11 +4,13 @@ export const names = {
   waiting: '等待', queued: '排队', running: '进行中', completed: '已返回',
   canceled: '已停止', failed: '未完成', rate_limited: '限流', skipped: '已跳过',
 };
-export type Phase = { status: keyof typeof names; ms: number; evidence?: 'verified' | 'reported' | 'blocked' | 'partial' };
+export type Phase = { status: keyof typeof names; ms: number; evidence?: 'verified' | 'reported' | 'blocked' | 'partial';
+  tokens?: number; reads?: number; tools?: number; errors?: number; stance?: 'approve'|'amend'|'object' };
 export type Board = {
   runId: string; mode: 'lead' | 'discussion'; updated: number; elapsed: number;
   end: 'running' | 'completed' | 'partial' | 'failed' | 'canceled' | 'timeout';
-  lanes: {agent: AgentId; phases: Phase[]}[]; proposals: number; conflicts: number; rejected: number;
+  lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number}[];
+  proposals: number; conflicts: number; rejected: number;
 };
 
 export const styles = `

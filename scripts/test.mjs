@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { bundle } from './build.mjs';
+import { bundle, widget } from './build.mjs';
 
 await bundle('test/exports.ts', 'build/test-core.mjs');
+copyFileSync(resolve(import.meta.dirname,'..',widget),resolve(import.meta.dirname,'../build/widget.js'));
 const home = mkdtempSync(join(tmpdir(), 'tape-plugin-tests-'));
 try {
   const result = spawnSync(process.execPath, ['--test', 'test/engine-connection.test.mjs', 'test/distribution.test.mjs', 'test/plugin.test.mjs'], {

@@ -13,11 +13,13 @@ const dir = join(stage, 'contents');
 const file = 'Tape-Plugin-' + version + '.zip';
 
 await buildPlugin();
-for (const path of [
+const contents = [
   '.agents/plugins/marketplace.json', 'plugins/tape/plugin.json',
   'plugins/tape/skills/tape-review/SKILL.md', 'plugins/tape/skills/tape-review/agents/openai.yaml',
   entry, server, widget, 'plugins/tape/mcp.json', 'plugins/tape/THIRD_PARTY_NOTICES.txt', 'README.md', 'README.en.md', 'docs/guide.md', 'docs/guide.en.md', 'assets/tape-plugin.svg', 'LICENSE', 'NOTICE',
-]) cpSync(join(root, path), join(dir, path));
+  'assets/screens/lead.png', 'assets/screens/council.png', 'assets/screens/meeting.png', 'assets/screens/diff.png',
+];
+for (const path of contents) cpSync(join(root, path), join(dir, path));
 
 // Always archive a fresh directory so a repeated build cannot retain old files.
 const zip = join(stage, file);
@@ -36,7 +38,7 @@ if (process.platform === 'win32') {
     } finally { $archive.Dispose() }`,
   ].join('; ')], { windowsHide: true, env: { ...process.env, TAPE_STAGE: dir, TAPE_ZIP: zip } });
 } else {
-  execFileSync('zip', ['-q', '-r', zip, '.agents', 'plugins', 'README.md', 'README.en.md', 'docs/guide.md', 'docs/guide.en.md', 'assets/tape-plugin.svg', 'LICENSE', 'NOTICE'], {cwd:dir});
+  execFileSync('zip', ['-q', zip, ...contents], {cwd:dir});
 }
 const hash = createHash('sha256').update(readFileSync(zip)).digest('hex');
 renameSync(zip, join(dist, file));

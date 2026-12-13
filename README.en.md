@@ -6,6 +6,30 @@
 
 > **Prefer a dedicated workspace?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent projects, chat, full meetings and a visual workbench. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md) · Private repository.
 
+## Inside the tracks panel
+
+Screenshots from real runs replayed in the v0.6.0 panel. Expand a view or click an image for full size. The interface shown is in Chinese.
+
+<details name="tape-plugin-screens" open>
+  <summary><strong>Lead</strong> &nbsp;·&nbsp; DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed.</summary>
+  <p align="center"><a href="assets/screens/lead.png"><img src="assets/screens/lead.png" width="100%" alt="Lead · DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed."></a></p>
+</details>
+
+<details name="tape-plugin-screens">
+  <summary><strong>Council</strong> &nbsp;·&nbsp; Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker.</summary>
+  <p align="center"><a href="assets/screens/council.png"><img src="assets/screens/council.png" width="100%" alt="Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker."></a></p>
+</details>
+
+<details name="tape-plugin-screens">
+  <summary><strong>Meeting</strong> &nbsp;·&nbsp; One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests.</summary>
+  <p align="center"><a href="assets/screens/meeting.png"><img src="assets/screens/meeting.png" width="536" alt="Meeting · One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests."></a></p>
+</details>
+
+<details name="tape-plugin-screens">
+  <summary><strong>File review</strong> &nbsp;·&nbsp; The host inspects a proposed fix for fractional pixel boundaries before writing the file.</summary>
+  <p align="center"><a href="assets/screens/diff.png"><img src="assets/screens/diff.png" width="731" alt="File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file."></a></p>
+</details>
+
 ## Try it in Codex
 
 | Mode | Ask your host |

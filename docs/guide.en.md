@@ -18,11 +18,15 @@ codex plugin add tape@tape-local
 codex plugin list --marketplace tape-local --json
 ~~~
 
-If you used an earlier preview, first check the existing source with `codex plugin marketplace list`. Keep the marketplace folder in place. Start a new conversation and try one of these prompts.
+If you used an earlier preview, first check the existing source with `codex plugin marketplace list`. Keep the marketplace folder in place. Start a new conversation after upgrading. An older chat may still use a panel that does not recognize Meeting and stays on “Waiting”. The screenshots below replay real tasks in the Chinese v0.6.0 interface.
 
 **Lead** distributes 1–5 tasks with up to two concurrent requests per engine. Name an engine and model or let the host choose. A Codex host can also call a Codex worker. Workers are independent by default. Set `dependsOn: [1]` on a later worker to receive a bounded excerpt from the first worker. Dependencies use one-based indices and must point to earlier workers. Failed prerequisites skip dependent reviews.
 
 > Use $tape:tape-review to investigate startup failures. Ask Codex to review entry points and OpenCode to inspect configuration. Report the evidence and wait before editing.
+
+Lead · DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed.
+
+<p align="center"><a href="../assets/screens/lead.png"><img src="../assets/screens/lead.png" width="100%" alt="Lead · DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed."></a></p>
 
 **Meeting** (`meeting`) gives 1–5 participants one turn each in the order supplied. Each participant can read up to 1,800 characters from each earlier successful reply. A failed speaker does not prevent later independent turns. Check availability before dispatch. The host records decisions, dissent and next steps with `--record`. Use the desktop app for open-ended discussion.
 
@@ -30,9 +34,19 @@ If you used an earlier preview, first check the existing source with `codex plug
 
 **If the panel is missing**, use the exact `panel.arguments.runId` returned by `--plan` for `tape_panel`. A busy host may show it inline or keep it collapsed. Open the same run’s `sidebar` URL as a fallback. A desktop meeting has its own identifier. The most recent plugin track may belong to another task. Avoid resubmitting the request.
 
-**Council** (`council`, `discussion` or `meeting`) starts with 2–5 reviewers. Successful reviewers see up to 1,800 characters of each successful first answer and can revise their conclusions. If fewer than two usable answers arrive, the second round is skipped. Only explicit second-round stances count as votes. Votes cannot authorize a change.
+Meeting · One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests.
+
+<p align="center"><a href="../assets/screens/meeting.png"><img src="../assets/screens/meeting.png" width="536" alt="Meeting · One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests."></a></p>
+
+**Council** (`council` or `discussion`) starts with 2–5 reviewers. Successful reviewers see up to 1,800 characters of each successful first answer and can revise their conclusions. If fewer than two usable answers arrive, the second round is skipped. Only explicit second-round stances count as votes. Votes cannot authorize a change.
 
 > Use $tape:tape-review to have two available models evaluate the migration, then review each other's answers. Summarize agreement, differences and missing evidence.
+
+Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker.
+
+<p align="center"><a href="../assets/screens/council.png"><img src="../assets/screens/council.png" width="100%" alt="Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker."></a></p>
+
+**If the second round is skipped**, count completed reviews in round one. A visible answer can still have a partial or blocked status. With fewer than two complete reviews, the panel retains the available evidence and skips peer review. For a static check, tell members to review the supplied files only and leave test execution to the host.
 
 ## Preview, track and review changes
 
@@ -44,7 +58,11 @@ The interactive `sidebar` file URL uses the same components in the right browser
 
 For an inline card call `tape_tracks` with the run ID. The detailed workbench saves bounded tasks, tool events, replies, file diffs and host receipts in temporary files (`details.json` and `sidebar.html`). The panel reads details through tool result `_meta`. Redaction is best effort. Use `--tracks` for a status-only view of sensitive work. The `board` snapshot, recent list and `tracks.html` contain only status data.
 
-Use `proposalFiles` for 1–8 exact project-relative change targets. Give each worker its own subset of `proposalFiles`. An empty array disables submissions and omission inherits the global list. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
+For a read-only run, omit the top-level `proposalFiles`. An empty list is valid only on an individual worker. Use the top-level `proposalFiles` for 1–8 exact project-relative change targets. Give each worker its own subset of `proposalFiles`. On a worker, an empty array disables submissions and omission inherits the global list. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
+
+File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file.
+
+<p align="center"><a href="../assets/screens/diff.png"><img src="../assets/screens/diff.png" width="731" alt="File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file."></a></p>
 
 The host reviews, integrates and tests within existing permissions. If a decision is needed, use `tape_confirm` once with the report's `confirmation.handle`. Supported MCP clients can return full, partial or no consent in one form. Encrypted action labels and digests are stored separately. Keep raw output private. Handles expire after 15 minutes and form requests time out after two minutes. Cancellation, timeout and refusal grant nothing. In local tests Codex forwarded the form under `on-request` and canceled it under `never`. Leave the batch pending if there is no explicit selection. No tool applies edits or grants sandbox permissions. After verifying results, send `{"summary":"Work performed","checks":"Observed results"}` to `node $entry --record <runId>` once for a finished workbench. Refresh to see the receipt.
 
@@ -64,7 +82,7 @@ node $entry --engines
 '{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}]}' | node $entry --workbench
 ~~~
 
-Read and write UTF-8 JSON. Use `mode` of `lead`, `council` or `discussion`. Each worker has an `agent` of `codex`, `anti`, `dsh`, `opencode` or `claude` and optional `model` and `prompt` fields. DeepSeek Harness defaults to `deepseek-flash` with low effort. Set `effort` to `low` or `high` for DSH. Inspect each result's `status`, `outcome` and `evidence` even when the process exits successfully. The optional `tracks` path is also printed to stderr. Native plugin installation in other hosts is unverified.
+Read and write UTF-8 JSON. Set `mode` to `lead`, `meeting`, `council` or `discussion`. Each worker has an `agent` of `codex`, `anti`, `dsh`, `opencode` or `claude` and optional `model` and `prompt` fields. DeepSeek Harness defaults to `deepseek-flash` with low effort. Set `effort` to `low` or `high` for DSH. Inspect each result's `status`, `outcome` and `evidence` even when the process exits successfully. The optional `tracks` path is also printed to stderr. Native plugin installation in other hosts is unverified.
 
 ## Development
 
@@ -76,7 +94,7 @@ npm.cmd run verify
 npm.cmd run package
 ~~~
 
-The archive and checksums are written to `dist`. Tests cover dispatch, permissions and the standalone script. Live DeepSeek Harness runs covered Lead, tool submissions and two-round Council. Codex protocol checks used simulated choices. Other providers and manual desktop clicks remain unverified.
+The archive and checksums are written to `dist`. Tests cover dispatch, permissions and the standalone script. Live DeepSeek Harness runs covered Lead, tool submissions, two-round Council and a single-speaker Meeting. The multi-speaker relay was tested with simulated responses. Codex protocol checks used simulated choices. Other providers and manual desktop clicks remain unverified.
 
 ## Remove
 

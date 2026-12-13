@@ -45,26 +45,9 @@ export function appendJsonlSync(file: string, obj: unknown): void {
 export function writeJsonAtomic(file: string, value: unknown): void {
   ensureDir(dirname(file));
   const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(2).toString('hex')}.tmp`;
-  const retryDelays = [20, 40, 80, 120, 180, 240, 320];
-  let waitBuffer: Int32Array | undefined;
-
   try {
     writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8');
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        renameSync(tmp, file);
-        return;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        const delay = retryDelays[attempt];
-        if (process.platform !== 'win32' || delay === undefined || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) {
-          throw error;
-        }
-        // A reader that omits FILE_SHARE_DELETE can briefly block replacement on Windows.
-        waitBuffer ??= new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
-        Atomics.wait(waitBuffer, 0, 0, delay);
-      }
-    }
+    replaceTempFile(tmp, file);
   } catch (error) {
     try {
       rmSync(tmp, { force: true });
@@ -72,6 +55,27 @@ export function writeJsonAtomic(file: string, value: unknown): void {
       // Keep the original write or replacement error.
     }
     throw error;
+  }
+}
+
+/** Retry only the rename. Reopening or truncating a published file could expose a partial snapshot. */
+export function replaceTempFile(tmp: string, file: string): void {
+  const retryDelays = [20, 40, 80, 120, 180, 240, 320];
+  let waitBuffer: Int32Array | undefined;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      renameSync(tmp, file);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const delay = retryDelays[attempt];
+      if (process.platform !== 'win32' || delay === undefined || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) {
+        throw error;
+      }
+      // A reader that omits FILE_SHARE_DELETE can briefly block replacement on Windows.
+      waitBuffer ??= new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+      Atomics.wait(waitBuffer, 0, 0, delay);
+    }
   }
 }
 

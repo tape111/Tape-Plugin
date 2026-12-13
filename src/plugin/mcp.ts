@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { version } from '../../package.json';
 import { snapshot, validId, idPattern } from './snapshot';
+import { councilNotice,phaseReason } from './board';
 import { widgetPage } from './sidebar';
 import {readDetails} from './details';
 import {randomUUID} from 'node:crypto';
@@ -121,7 +122,9 @@ function dispatch({method,params}:Request) {
           if(board.runId!==args.runId || board.end==='running')throw Error();
           offline=true;
         }
-        const rows=board.lanes.map((l,i)=>(i+1)+' '+l.agent+' · '+l.phases.map(p=>p.status).join(' → '));
+        const rows=board.lanes.map((l,i)=>(i+1)+' '+l.agent+' · '+l.phases.map(p=>[p.status,phaseReason(p)].filter(Boolean).join(' ')).join(' → '));
+        const notice=councilNotice(board);
+        if(notice)rows.push(notice);
         const details=offline?undefined:panelDetails(board);
         return { ...(details?{_meta:{tapeDetails:details}}:{}),structuredContent:{...board,offline},content:[{type:'text',text:['Tape '+board.mode+' · '+board.end+(offline?' · snapshot':''),...rows].join('\n')}] };
       }catch{

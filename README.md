@@ -2,7 +2,7 @@
 
 <p align="center"><strong>留在当前 Codex 对话里，请其他编程助手一起看项目。</strong><br>成员只读检查，主代理负责审批、改动和验证。</p>
 
-<p align="center"><a href="https://github.com/tape111/Tape-Plugin/releases/download/v0.6.0/Tape-Plugin-0.6.0.zip"><strong>下载 v0.6.0 · ZIP</strong></a> &nbsp;·&nbsp; <a href="docs/guide.md">使用手册</a> &nbsp;·&nbsp; <a href="https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.0">校验值</a> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/Tape-Plugin-0.6.1.zip"><strong>下载 v0.6.1 · ZIP</strong></a> &nbsp;·&nbsp; <a href="docs/guide.md">使用手册</a> &nbsp;·&nbsp; <a href="https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.1">校验值</a> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
 
 > **需要独立的协作工作区？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供项目历史、直聊、完整会议和可视化工作台。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md) · 需仓库访问权限。
 

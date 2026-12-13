@@ -2,7 +2,7 @@
 
 <p align="center"><strong>Bring a second opinion into the Codex chat you already use.</strong><br>Workers read and report. The host handles changes, approvals and verification.</p>
 
-<p align="center"><a href="https://github.com/tape111/Tape-Plugin/releases/download/v0.6.0/Tape-Plugin-0.6.0.zip"><strong>Download v0.6.0 · ZIP</strong></a> &nbsp;·&nbsp; <a href="docs/guide.en.md">User guide</a> &nbsp;·&nbsp; <a href="https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.0">Checksums</a> &nbsp;·&nbsp; <a href="README.md">中文</a></p>
+<p align="center"><a href="https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/Tape-Plugin-0.6.1.zip"><strong>Download v0.6.1 · ZIP</strong></a> &nbsp;·&nbsp; <a href="docs/guide.en.md">User guide</a> &nbsp;·&nbsp; <a href="https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.1">Checksums</a> &nbsp;·&nbsp; <a href="README.md">中文</a></p>
 
 > **Prefer a dedicated workspace?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent projects, chat, full meetings and a visual workbench. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md) · Private repository.
 

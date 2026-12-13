@@ -1,5 +1,6 @@
 import { isAgentId } from '../shared/agents';
 import { names, type Board, type Phase } from './board';
+import { reasonLabels } from '../shared/review-reason';
 
 export const idPattern = '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
 export const validId = (id:unknown):id is string => typeof id==='string' && new RegExp(idPattern).test(id);
@@ -26,6 +27,8 @@ export function snapshot(data:unknown):Board {
       held:l.held===undefined?undefined:num(l.held),conflicts:l.conflicts===undefined?undefined:num(l.conflicts),
       rejected:l.rejected===undefined?undefined:num(l.rejected),phases:l.phases.map((p:Phase)=>({
       status:one(p.status,Object.keys(names)),ms:num(p.ms),
+      reasonCode:p.reasonCode===undefined?undefined:one(p.reasonCode,Object.keys(reasonLabels)),
+      declaredOutcome:p.declaredOutcome===undefined?undefined:one(p.declaredOutcome,['PARTIAL','BLOCKED']),
       stance:p.stance===undefined?undefined:one(p.stance,['approve','amend','object']),
       tokens:p.tokens===undefined?undefined:num(p.tokens),reads:p.reads===undefined?undefined:num(p.reads),
       tools:p.tools===undefined?undefined:num(p.tools),errors:p.errors===undefined?undefined:num(p.errors),

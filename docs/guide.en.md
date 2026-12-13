@@ -1,6 +1,6 @@
 # Tape Plugin · User guide
 
-[Home](../README.en.md) · [v0.6.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.0) · [中文](guide.md)
+[Home](../README.en.md) · [v0.6.1](https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.1) · [中文](guide.md)
 
 > **Prefer a dedicated workspace?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent projects, chat, full meetings and a visual workbench. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md) · Private repository.
 
@@ -10,7 +10,7 @@
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. This build was tested on Windows x64.
 
-Install directly from this revision, or use `Tape-Plugin-0.6.0.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+Install directly from this revision, or use `Tape-Plugin-0.6.1.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path
@@ -46,7 +46,9 @@ Council · Two DeepSeek reviewers compared their first answers with the peer rev
 
 <p align="center"><a href="../assets/screens/council.png"><img src="../assets/screens/council.png" width="100%" alt="Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker."></a></p>
 
-**If the second round is skipped**, count completed reviews in round one. A visible answer can still have a partial or blocked status. With fewer than two complete reviews, the panel retains the available evidence and skips peer review. For a static check, tell members to review the supplied files only and leave test execution to the host.
+**If the second round is skipped**, the panel shows how many first-round answers qualified and why. Peer review requires at least two complete answers. Reviewers assess only their own assignment in the current round. Prohibited actions, host verification and later rounds are outside that scope. An explicit report of missing required work still excludes the reviewer.
+
+The host can inspect `summary.council` for the eligible count, minimum and skipped track IDs. The `results` and `summary.attention` entries preserve the original `declaredOutcome`, the plugin’s `reasonCode` and any `missingRequirement` provided by the reviewer. The status-only panel excludes that free text.
 
 ## Preview, track and review changes
 
@@ -58,7 +60,7 @@ The interactive `sidebar` file URL uses the same components in the right browser
 
 For an inline card call `tape_tracks` with the run ID. The detailed workbench saves bounded tasks, tool events, replies, file diffs and host receipts in temporary files (`details.json` and `sidebar.html`). The panel reads details through tool result `_meta`. Redaction is best effort. Use `--tracks` for a status-only view of sensitive work. The `board` snapshot, recent list and `tracks.html` contain only status data.
 
-For a read-only run, omit the top-level `proposalFiles`. An empty list is valid only on an individual worker. Use the top-level `proposalFiles` for 1–8 exact project-relative change targets. Give each worker its own subset of `proposalFiles`. On a worker, an empty array disables submissions and omission inherits the global list. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
+For a read-only run, omit the top-level `proposalFiles` or pass `[]`. Both disable all proposals. Use the top-level `proposalFiles` for 1–8 exact project-relative change targets. Give each worker its own subset of `proposalFiles`. On a worker, an empty array disables submissions and omission inherits the global list. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
 
 File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file.
 

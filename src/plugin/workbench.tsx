@@ -6,7 +6,7 @@ import {TapeLogo} from '../renderer/components/TapeLogo';
 import {PHASE_LABEL,STANCE_META,formatDuration} from '../renderer/components/CouncilMeta';
 import {MiniReel, TrackProgressLine} from '../renderer/components/Reel';
 import {TaskSignal, trackSignal} from '../renderer/components/TaskSignal';
-import {names, seconds, type Board, type Phase} from './board';
+import {names, seconds, councilNotice, phaseReason, type Board, type Phase} from './board';
 import {TaskText,TrackFlow,fileAction} from './track-flow';
 import {CouncilReview} from './council-review';
 import type {Details,DetailEntry} from './details';
@@ -23,6 +23,7 @@ export const endLabel=(b:Board)=>endNames[b.end];
 const issue=(p:Phase)=>['failed','rate_limited','skipped','canceled'].includes(p.status)||p.evidence==='partial'||p.evidence==='blocked';
 const phaseLabel=(council:boolean,i:number)=>council?(i===0?PHASE_LABEL.propose:PHASE_LABEL.critique):'成员任务';
 function outcome(p:Phase,l:Lane){
+  if(p.reasonCode||p.declaredOutcome)return phaseReason(p);
   if(p.status==='skipped')return l.dependsOn?.length?'前置任务未完成，跳过本轨':'未进入本轮评议';
   if(p.status==='waiting')return '等待派发';
   if(p.status==='queued')return l.dependsOn?.length?'等待前置任务':'等待可用成员';
@@ -214,7 +215,7 @@ export function Workbench({board:b,source,local,details}:{board:Board;source:str
       </table><small>只统计明确表态，未表态不计入赞成。</small>
         {details&&<CouncilReview board={b} details={details} inspect={inspect}/>}
       </div>}
-      {b.lanes.every(l=>l.phases[1].status==='skipped')&&<p className="warning">本轮未进行交叉质询。</p>}
+      {councilNotice(b)&&<p className="warning">{councilNotice(b)}</p>}
     </section>}
     <div className="line section-title"><Layers size={13}/>{council?'议会成员':meeting?'成员发言':'子轨道'}<span className="push"/>
       {selected!==undefined&&<button onClick={()=>focus(undefined)}><Minimize2 size={12}/>恢复多轨</button>}

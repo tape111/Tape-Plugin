@@ -75,7 +75,7 @@ async function main() {
     const report = await runHostPlan(plan, cwd, (worker, prompt, targets,id) => {
       if (preview.missing.includes(worker.agent)) throw Error('Unavailable engine: '+worker.agent);
       return hub.runHostReview(session.id, worker.agent, prompt, worker.model, controller.signal, targets,worker.effort,
-        event=>{if(id)view?.activity(id,event);});
+        event=>{if(id)view?.activity(id,event);}, [plan.prompt,worker.prompt].filter(Boolean).join('\n\n'));
     }, controller.signal, view?.update, view?.receipt);
     const proposals = collectProposals(plan,report.results,cwd,dataDir);
     const summary = summarize(plan, report.results, timedOut?'timeout':controller.signal.aborted?'canceled':undefined, proposals);

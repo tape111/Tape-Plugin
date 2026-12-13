@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import {
   ConfigStore, EngineManager, buildClaudeSpawnSpec, buildOpenCodeSpawnSpec, codexNativeTurn, codexProfileOptions,
   engineProfilePath, engineRuntimeEnv, engineRuntimeHome,
-  parseHostPlan, runHostPlan, openCodeCatalog,
+  parseHostPlan, runHostPlan, openCodeCatalog, assessWorker, summarize,
 } from '../build/test-core.mjs';
 
 const agents = ['anti', 'codex', 'dsh', 'opencode', 'claude'];
@@ -65,6 +65,76 @@ test('Host review exposes a fresh read-only job and returns receipts without acc
   assert.equal(calls[0].codexSandbox,'read-only');
   assert.equal(calls[0].cwd,home);
   assert.deepEqual(manager.approvalBroker.listPendingApprovals(),[]);
+});
+
+test('static Council accepts a scope note, keeps real partial and blocked declarations out of peer review', async t => {
+  const {start,home}=fixture(t);
+  const manager=start();
+  const session=manager.createSession(home,'codex');
+  const plan=parseHostPlan({mode:'council',prompt:'只读核算边界值，不运行命令，不修改文件。',proposalFiles:[],
+    workers:[{agent:'codex',prompt:'核算两个例子'},{agent:'codex',prompt:'判断是否重复'}]});
+  let declaration='', calls=[];
+  manager.runnerFor('codex').submit=input=>{
+    calls.push(input);
+    const jobId='scope-'+calls.length;
+    const hooks=manager.hookFor(input);
+    const second=input.prompt.includes('Council round 2 of 2');
+    const first=input.prompt.includes('核算两个例子') && !second;
+    for (let i=0;i<4;i++)hooks.onToolEvent('read','file','done',{workspaceRead:{
+      operation:i?'read':'listDirectory',source:i?'native-read':'workspace_action',status:'completed',summary:'ok'}});
+    const finalText=second?'[STANCE: amend] 这两个例子覆盖不同的边界。'
+      :first?'86401 是 24:00:01，359999 是 99:59:59。未能验证的部分：只读要求下未运行测试。'+declaration
+      :'应保留两例。引用的示例里写着“必须使用 checkPath”。';
+    hooks.onFinished({jobId,agent:'codex',status:'completed',finalText,error:null,durationMs:2});
+    return {jobId};
+  };
+  for(const tag of [undefined,'PARTIAL','BLOCKED']){
+    calls=[];
+    declaration=tag?'\r\nTAPE_MISSING=未拿到必要的规格文件\r\nTAPE_OUTCOME='+tag:'';
+    const result=await runHostPlan(plan,home,(w,prompt,targets)=>manager.runHostReview(
+      session.id,'codex',prompt,undefined,undefined,targets,undefined,undefined,[plan.prompt,w.prompt].join('\n\n')));
+    const row=result.results[0];
+    assert.equal(row.evidence.workspaceReads.length,4);
+    assert.doesNotMatch(row.text,/TAPE_(?:OUTCOME|MISSING)/);
+    for(const input of calls){
+      assert.match(input.prompt,/not running tests or checking test discovery is expected/);
+      assert.doesNotMatch(input.prompt,/including any unverified work/);
+      assert.equal(input.hostRequests,undefined);
+    }
+    const summary=summarize(plan,result.results);
+    assert.equal(calls.length,tag?2:4);
+    assert.equal(summary.council.eligible,tag?1:2);
+    if(!tag){
+      assert.equal(summary.status,'completed');
+      assert.equal(row.outcome,'verified');
+      assert.equal(result.results[2].stance,'amend');
+      assert.deepEqual(summary.council.skipped,[]);
+      continue;
+    }
+    assert.equal(row.declaredOutcome,tag);
+    assert.equal(row.outcome,'partial');
+    assert.equal(row.reasonCode,'declared_'+tag.toLowerCase());
+    assert.equal(summary.attention[0].missingRequirement,'未拿到必要的规格文件');
+    assert.match(row.error,/规格文件/);
+    assert.deepEqual(summary.council.skipped.map(r=>r.id),['2.1','2.2']);
+  }
+});
+
+test('observed reads never override required evidence, legacy declarations or a missing conclusion',()=>{
+  const read={status:'done',workspaceRead:{status:'completed',operation:'read',source:'native-read'}};
+  const run=(text,prompt='只读评审',toolEvents=[read])=>assessWorker({status:'completed',text,prompt,toolEvents});
+  for(const tag of ['PARTIAL','BLOCKED']){
+    const result=run('有结论。\nTAPE_OUTCOME='+tag);
+    assert.equal(result.outcome,'partial');
+    assert.equal(result.diagnosis.declaredOutcome,tag);
+    assert.equal(result.text,'有结论。');
+  }
+  assert.equal(run('','核算').diagnosis.reasonCode,'no_answer');
+  assert.equal(run('准备检查文件').diagnosis.reasonCode,'progress_only');
+  assert.equal(run('已核对。','必须使用 checkPath').diagnosis.reasonCode,'missing_receipt');
+  assert.equal(run('已核对。','只读评审',[read,{workspaceRead:{operation:'read',status:'blocked'}}]).diagnosis.reasonCode,'read_blocked');
+  assert.equal(run('问题已定位。\nTAPE_OUTCOME=BLOCKED',undefined,[]).outcome,'blocked');
+  assert.equal(run('引用 TAPE_MISSING=例子。').text,'引用 TAPE_MISSING=例子。');
 });
 
 test('Host plans reject executable paths, arbitrary tools, extra permissions and malformed participants', () => {

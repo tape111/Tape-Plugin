@@ -1,6 +1,6 @@
 {
   "name": "tape-plugin",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Run read-only Lead reviews, two-round Councils and relay Meetings. Follow live tracks and review changes in your host.",
   "license": "Apache-2.0",

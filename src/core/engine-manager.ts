@@ -117,7 +117,7 @@ import { applyWorkspaceEdits, editPrompt, hasWorkspaceProposal, isInsideWorkspac
 import { checkWorkspacePath, testPathArgument } from './workspace-files';
 import { describeWorkspaceRead, readWorkspaceOption, workspaceReadFacts } from './workspace-read';
 import { executeWorkspaceCommand, prepareWorkspaceCommand, type CommandResult } from './workspace-command';
-import { assessWorker, workerOutcomeHint, workerEvidence } from './task-evidence';
+import { assessWorker, hostOutcomeHint, workerOutcomeHint, workerEvidence } from './task-evidence';
 import { WorkspaceToolHost } from './workspace-tool';
 import { hostRequests, type ReviewActivity } from './host-requests';
 import { changedCommandArtifacts, snapshotCommandArtifacts } from './command-artifacts';
@@ -3263,7 +3263,7 @@ export class EngineManager {
   }
 
   /** Host integrations own all mutations. A worker cannot supply a policy, tool endpoint, or thread ID. */
-  async runHostReview(sessionId: string, agent: AgentId, prompt: string, model?: string, signal?: AbortSignal, targets?:string[], effort?:EngineJobInput['antiEffort'], notify?:(event:ReviewActivity)=>void) {
+  async runHostReview(sessionId: string, agent: AgentId, prompt: string, model?: string, signal?: AbortSignal, targets?:string[], effort?:EngineJobInput['antiEffort'], notify?:(event:ReviewActivity)=>void, assignment=prompt) {
     const session = this.sessionStore.get(sessionId);
     if (!session || !prompt.trim()) throw new Error('A review needs a session and a prompt.');
     signal?.throwIfAborted();
@@ -3276,7 +3276,7 @@ export class EngineManager {
     const job = this.startEngineJob(agent, {
       sessionId, messageId: newId('host-review'), cwd: this.requireValidWorkspace(session), label: 'host-review',
       prompt: ['Read-only review for a host agent. Never delegate. Report findings and missing permissions to the host.',
-        prompt, workerOutcomeHint,
+        prompt, hostOutcomeHint,
         ...(agent==='anti'||agent==='dsh' ? [
           'Read known files directly using native file reads. Use workspace_action for directory listings or existence checks only as needed or explicitly requested. Do not request elevated shell permissions.',
           'After the last tool result, give the final answer for this assignment only, in the requested language, format and length. Include concrete results and actual blockers. Omit routine permission and tool narration. Do not end on a progress announcement.',
@@ -3304,13 +3304,14 @@ export class EngineManager {
     try {
       const { status, finalText, error, durationMs, usage, failureKind } = await job.done;
       const toolEvents = [...events.values()];
-      const assessment = assessWorker({ prompt, status, text: finalText, toolEvents, failureKind });
+      // Quoted peer and upstream excerpts must never create new evidence requirements.
+      const assessment = assessWorker({ prompt:assignment, status, text: finalText, toolEvents, failureKind });
       const incomplete = assessment.outcome === 'blocked' || assessment.outcome === 'partial';
       return {
         status: status === 'completed' && incomplete ? 'failed' as const : status,
         error: error ? redactText(error).slice(0, 1500) : assessment.reason, outcome: assessment.outcome, failureKind,
         text: redactText(assessment.text).slice(0, 12000), truncated: assessment.text.length > 12000,
-        evidence: workerEvidence(toolEvents), durationMs, usage,
+        ...assessment.diagnosis, evidence: workerEvidence(toolEvents), durationMs, usage,
         nativeRequest: requests?.receipt(),
       };
     } finally { signal?.removeEventListener('abort', cancel); }

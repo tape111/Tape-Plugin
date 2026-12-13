@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { createHash,randomUUID } from 'node:crypto';
 import { hostRequests, WorkspaceToolHost, sealBatch, openBatch, selectionForm, parseDshJsonEvent, collectProposals, parseHostPlan, runHostPlan, trackView, preflight, summarize } from '../build/test-core.mjs';
 
+import {snapshot,councilNotice} from '../build/test-core.mjs';
 const root=resolve(import.meta.dirname,'..');
 const entry=join(root,'plugins/tape/skills/tape-review/scripts/review.mjs');
 const server=join(dirname(entry),'tracks.mjs');
@@ -39,8 +40,25 @@ test('preview budgets two rounds and never substitutes an unavailable client',()
     {proposalFiles:['.env']},{proposalFiles:['.github/a.yml']},{proposalFiles:['auth.json']},{proposalFiles:['a.ts','a.ts']}])
     assert.throws(()=>parseHostPlan({...plan,...extra}));
 });
+test('empty top-level targets and omitted targets are identical read-only plans in every mode',async()=>{
+  for(const mode of ['lead','meeting','council']){
+    const p=parseHostPlan({...plan,mode,proposalFiles:[]});
+    assert.deepEqual(p,parseHostPlan({...plan,mode}));
+    assert.equal(preflight(p,['anti','codex']).proposalFiles,undefined);
+    const report=await runHostPlan(p,process.cwd(),async(_w,prompt,targets)=>{
+      assert.equal(targets,undefined);
+      assert.match(prompt,/evidence-only/);
+      return {status:'completed',text:'已完成核算。'};
+    });
+    assert.equal(summarize(p,report.results).status,'completed');
+    assert.equal(collectProposals(p,[suggest('1.1','x')],process.cwd(),process.cwd()),undefined);
+    assert.throws(()=>parseHostPlan({...plan,mode,proposalFiles:[],workers:[{agent:'anti',proposalFiles:['a.ts']},{agent:'codex'}]}),/subset/);
+    for(const proposalFiles of [null,'',{},[''],['../bad']])assert.throws(()=>parseHostPlan({...plan,mode,proposalFiles}));
+  }
+});
+
 test('CLI preflight never prints the task or dispatches a worker',()=>{
-  const result=spawnSync(process.execPath,[entry,'--plan'],{input:JSON.stringify({...plan,prompt:'PRIVATE-MARKER'}),timeout:20000,encoding:'utf8'});
+  const result=spawnSync(process.execPath,[entry,'--plan'],{input:JSON.stringify({...plan,prompt:'PRIVATE-MARKER',proposalFiles:[]}),timeout:20000,encoding:'utf8'});
   assert.equal(result.status,0);
   assert.doesNotMatch(result.stdout,/PRIVATE-MARKER/);
   const out=JSON.parse(result.stdout);
@@ -97,6 +115,33 @@ test('a single usable answer survives a failed discussion without a replay',asyn
   assert.equal(summary.verifiedReads,1);
   assert.equal(summary.attention[0].agent,'anti');
 });
+test('the same skip diagnosis survives MCP refresh, local details and status-only snapshots',t=>{
+  const p=parseHostPlan({...plan,mode:'discussion'});
+  const view=trackView(p,randomUUID(),true);
+  t.after(()=>rmSync(dirname(view.path),{recursive:true,force:true,maxRetries:3}));
+  const results=[{id:'1.1',agent:'anti',round:1,status:'failed',outcome:'partial',declaredOutcome:'BLOCKED',
+    reasonCode:'declared_blocked',missingRequirement:'PRIVATE_TARGET',error:'缺少 PRIVATE_TARGET',text:'PRIVATE_ANSWER'},
+    {id:'1.2',agent:'codex',round:1,status:'completed',text:'完成。'}];
+  const b=view.finish('partial',results);
+  const simple=snapshot(b);
+  assert.match(councilNotice(simple),/1 \/ 2.*至少需要 2.*跳过第二轮/);
+  assert.equal(simple.lanes[0].phases[0].declaredOutcome,'BLOCKED');
+  assert.equal(simple.lanes[1].phases[1].reasonCode,'peer_minimum');
+  const page=readFileSync(view.path,'utf8');
+  assert.match(page,/成员报告本轮受阻/);
+  const details=JSON.parse(readFileSync(join(dirname(view.path),'details.json'),'utf8'));
+  assert.match(details.entries['1.1'].error,/PRIVATE_TARGET/);
+  assert.match(details.entries['2.2'].error,/跳过第二轮/);
+  const [reply]=rpc([call(view.runId)]);
+  assert.match(reply.result.content[0].text,/跳过第二轮/);
+  assert.doesNotMatch(page+JSON.stringify([reply.result.structuredContent,reply.result.content,b]),/PRIVATE_/);
+  for(const field of ['declaredOutcome','reasonCode']){
+    const forged=structuredClone(simple);
+    forged.lanes[0].phases[0][field]='<script>';
+    assert.throws(()=>snapshot(forged),/Invalid status/);
+  }
+});
+
 test('a timeout closes all pending tracks without publishing task content',t=>{
   const p=parseHostPlan({...plan,mode:'discussion'});
   const view=viewFor(t,p);
@@ -104,6 +149,8 @@ test('a timeout closes all pending tracks without publishing task content',t=>{
   view.update({taskId:'1.2',status:'queued'});
   const end=view.finish(summarize(p,[],'timeout').status,[]);
   assert.equal(end.end,'timeout');
+  assert.match(councilNotice(end),/超时/);
+  assert.doesNotMatch(councilNotice(end),/至少需要/);
   for(const lane of end.lanes)assert.deepEqual(lane.phases.map(x=>x.status),['canceled','skipped']);
   assert.doesNotMatch(readFileSync(view.path,'utf8'),/http-equiv="refresh"|read the project/);
 });

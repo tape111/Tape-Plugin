@@ -1,10 +1,11 @@
 import { AGENT_LABELS, type AgentId } from '../shared/agents';
+import { reasonLabels, type ReviewDiagnosis } from '../shared/review-reason';
 
 export const names = {
   waiting: '等待', queued: '排队', running: '进行中', completed: '已返回',
   canceled: '已停止', failed: '未完成', rate_limited: '限流', skipped: '已跳过',
 };
-export type Phase = { status: keyof typeof names; ms: number; evidence?: 'verified' | 'reported' | 'blocked' | 'partial';
+export type Phase = Pick<ReviewDiagnosis,'declaredOutcome'|'reasonCode'> & { status: keyof typeof names; ms: number; evidence?: 'verified' | 'reported' | 'blocked' | 'partial';
   tokens?: number; reads?: number; tools?: number; errors?: number; stance?: 'approve'|'amend'|'object' };
 export type Board = {
   runId: string; mode: 'lead' | 'discussion' | 'meeting'; updated: number; elapsed: number;
@@ -12,6 +13,19 @@ export type Board = {
   lanes: {agent: AgentId; phases: Phase[]; dependsOn?:number[]; changes?:number; rejected?:number; held?:number; conflicts?:number; submission?:'native'|'fallback'}[];
   proposals: number; conflicts: number; rejected: number;
 };
+
+export function phaseReason(p:Phase) {
+  const reason=p.reasonCode && reasonLabels[p.reasonCode];
+  return [reason,p.declaredOutcome].filter(Boolean).join(' · ');
+}
+
+export function councilNotice(b:Board) {
+  if(b.mode!=='discussion' || b.end==='running' || !b.lanes.some(l=>l.phases[1].status==='skipped'))return '';
+  if(b.end==='timeout'||b.end==='canceled')return b.end==='timeout'?'已超时，剩余质询未派发。':'协作已停止，剩余质询未派发。';
+  const complete=b.lanes.filter(l=>l.phases[0].status==='completed').length;
+  const count='首轮收到 '+complete+' / '+b.lanes.length+' 份完整答复';
+  return count+(complete<2?'，交叉质询至少需要 2 份，已跳过第二轮。':'，只有首轮完成的成员进入交叉质询。');
+}
 
 export const styles = `
 *{box-sizing:border-box}
@@ -52,9 +66,9 @@ export function render(b: Board) {
   const stale = b.end === 'running' && Date.now() - b.updated > 15000;
   const evidence = {verified:'有读取回执', reported:'模型自述', partial:'部分完成', blocked:'受阻'};
   const rows = b.lanes.map(({agent,phases},i)=>`<div class="grid"><div class="row"><span class="num">0${i+1}</span>${AGENT_LABELS[agent]}</div>${phases.map(p=>
-    `<div class="chip ${p.status}">${names[p.status]}<small>${p.evidence ? evidence[p.evidence]+' ' : ''}${p.ms ? seconds(p.ms) : ''}</small></div>`).join('')}</div>`).join('');
+    `<div class="chip ${p.status}">${names[p.status]}<small>${phaseReason(p) || (p.evidence ? evidence[p.evidence] : '')} ${p.ms ? seconds(p.ms) : ''}</small></div>`).join('')}</div>`).join('');
   const notes = [
-    count('skipped') ? '已跳过 '+count('skipped')+' 项未满足条件的任务。' : '',
+    councilNotice(b) || (count('skipped') ? '已跳过 '+count('skipped')+' 项未满足条件的任务。' : ''),
     b.proposals ? '待主代理审阅 '+b.proposals+' 项修改'+(b.conflicts ? '，含 '+b.conflicts+' 项冲突' : '')+'。尚未写入。' : '',
     b.rejected ? b.rejected+' 份建议未通过原文或范围检查。' : '',
     held ? held+' 项草稿暂存待复核。' : '',

@@ -1,6 +1,6 @@
 # Tape Plugin 使用手册
 
-[回到主页](../README.md) · [v0.6.0](https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.0) · [English](guide.en.md)
+[回到主页](../README.md) · [v0.6.1](https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.1) · [English](guide.en.md)
 
 > **需要独立的协作工作区？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供项目历史、直聊、完整会议和可视化工作台。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md) · 需仓库访问权限。
 
@@ -10,7 +10,7 @@
 
 准备 Node.js 22.13 或更高版本、支持 `codex plugin` 的 Codex CLI，以及至少一个可用的编程客户端。当前验证平台为 Windows x64。
 
-1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.6.0.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。
+1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.6.1.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。
 2. 在含 `.agents` 和 `plugins` 的解压目录打开 PowerShell，执行以下命令。已克隆本仓库的用户可在仓库根目录执行相同命令。两个入口都已包含可运行脚本。
 
 ~~~powershell
@@ -55,7 +55,9 @@ Council 议会 · 两位 DeepSeek 成员交叉检查取色器。切换成员，�
 
 <p align="center"><a href="../assets/screens/council.png"><img src="../assets/screens/council.png" width="100%" alt="Council 议会 · 两位 DeepSeek 成员交叉检查取色器。切换成员，就能对照首轮提案、次轮质询和最终立场。"></a></p>
 
-**第二轮被跳过时**，先核对首轮有几份完整回执。成员即使返回了文字，也可能标记为部分完成或受阻。完整回执少于两份时，插件保留已有证据并跳过交叉质询。只做静态评审时，可在任务里写明“仅核对所给文件，测试由主代理另行执行，不要求成员验证运行结果”。
+**第二轮被跳过时**，轨道会列出首轮完成数和跳过原因。交叉质询至少需要两份完整答复。只读核算按本轮分工验收，明确禁止的操作、留给主代理的验证和下一轮工作都不算缺项。成员明确报告缺少必要证据时，即使已有部分分析，也不会进入下一轮。
+
+主代理可在 `summary.council` 查看首轮完成数、最低人数和跳过的轨道编号。`results` 和 `summary.attention` 保留成员声明 `declaredOutcome`、插件判定 `reasonCode` 和成员提供的缺项说明 `missingRequirement`。仅状态面板不传递缺项原文。
 
 ### 让主代理交付小项目
 
@@ -76,7 +78,7 @@ DeepSeek Harness 未指定模型时选用 `deepseek-flash`，Flash 默认低强�
 - **面板**　单人和多人任务都可使用 Codex 的对话面板。预检返回 `ticket` 后，主代理先用它调用 `tape_panel`，再带相同编号派发一次。支持该入口的宿主可以先显示等待状态。全局入口 `tape_open` 可查看本机临时目录中最近的 12 次运行。显示位置和自动展开由宿主决定。
 - **布局**　Lead 显示主轨、子轨与依赖，Council 可切换独立提案和交叉质询，展开结果对照。支持单轨、上下、左右和多格布局，可聚焦成员、只看异常。Lead 可按文件定位差异和来源，Council 可逐轮对照、选取并复制答复片段。复制和切换视图不调用模型。用量和实际读取以回执为准。
 - **备用入口**　需要内嵌时调用 `tape_tracks`。面板不可用时可将本轮 `sidebar.html` 打开在右侧浏览器。两者与主面板共用同一套 Tape 组件。不同临时目录可传回最终 `board` 快照。无脚本环境可查看 `tracks.html`。
-- **文件改动**　纯只读任务请省略顶层 `proposalFiles`，空数组仅适用于单个成员。需要改动时，主代理用 `proposalFiles` 限定 1–8 个项目相对路径。给每个成员再列一个子集可缩小范围，填 `[]` 禁用该成员的提议工具，省略则继承全局列表。这只限定建议目标。子任务优先调用只读工具提交改动，插件核对原文，合并重复项，标明冲突。议会只接收末轮建议。旧版结构化文本仅作兼容，工具拒绝后不会再从正文取同一批建议。
+- **文件改动**　纯只读任务可省略顶层 `proposalFiles` 或传 `[]`，两种写法都会禁用文件提案。需要改动时，主代理用 `proposalFiles` 限定 1–8 个项目相对路径。给每个成员再列一个子集可缩小范围，填 `[]` 禁用该成员的提议工具，省略则继承全局列表。这只限定建议目标。子任务优先调用只读工具提交改动，插件核对原文，合并重复项，标明冲突。议会只接收末轮建议。旧版结构化文本仅作兼容，工具拒绝后不会再从正文取同一批建议。
 
 文件差异 · 取色器的色块边界落在小数像素上。主代理可在写入前核对成员提交的逐行修改。
 

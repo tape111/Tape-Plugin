@@ -43,10 +43,21 @@ export function summarize(plan:Plan, results:ReviewResult[], stop?:'timeout'|'ca
     }
   }
   const status:Exclude<Board['end'],'running'>=stop??(completed.length===expected&&!issues.length?'completed':completed.length?'partial':'failed');
+  const first=results.filter(r=>r.round===1);
+  const eligible=first.filter(r=>r.status==='completed' && r.text?.trim()).length;
+  const council=plan.mode==='discussion' && first.length===plan.workers.length ? {
+    eligible, total:first.length, minimum:2,
+    skipped:stop?[]:first.flatMap(r=>eligible<2 || r.status!=='completed' || !r.text?.trim()
+      ? [{id:r.id.replace(/^1\./,'2.'), firstRoundId:r.id, agent:r.agent,
+          reasonCode:eligible<2?'peer_minimum':'first_round_incomplete'}] : []),
+  }:undefined;
   return { status, expected, completed:completed.length, missing:expected-results.length,
     verifiedReads:completed.filter(r=>r.outcome==='verified').length,
     reported:completed.filter(r=>r.outcome==='reported').length,
-    attention:[...failed.map(r=>({id:r.id,agent:r.agent,status:r.skippedDependency?'skipped':r.status,kind:r.failureKind,reason:r.error||r.outcome||'No result'})),...issues],
+    council,
+    attention:[...failed.map(r=>({id:r.id,agent:r.agent,status:r.skippedDependency?'skipped':r.status,kind:r.failureKind,
+      declaredOutcome:r.declaredOutcome,reasonCode:r.reasonCode,missingRequirement:r.missingRequirement,
+      reason:r.error||r.outcome||'No result'})),...issues],
     truncated:results.filter(r=>r.truncated).map(r=>r.id),
     reportedTokens:results.reduce((n,r)=>n+(r.usage?.totalTokens??0),0),
     usageReceipts:results.filter(r=>r.usage?.totalTokens!==undefined).length,

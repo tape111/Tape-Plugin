@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync,readFileSync,realpathSync,lstatSync } from 'node:fs';
+import { mkdirSync, unlinkSync, writeFileSync,readFileSync,realpathSync,lstatSync } from 'node:fs';
+import { replaceTempFile } from '../core/fsjson';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { render, styles, type Board, type Phase } from './board';
+import { render, styles, councilNotice, type Board, type Phase } from './board';
 import { sidebarPage } from './sidebar';
 import { validId,snapshot } from './snapshot';
 import { readDetails } from './details';
@@ -13,6 +14,16 @@ import type { Plan, ReviewResult } from '../core/host-review';
 import type { ScheduledTaskStateUpdate } from '../core/parallel-scheduler';
 import type {ReviewActivity} from '../core/host-requests';
 import {liveReview} from './live-review';
+
+function saveSnapshot(dir:string,name:string,body:string) {
+  const temp=join(dir,randomUUID()+'.tmp');
+  writeFileSync(temp,body,{mode:0o600,flag:'wx'});
+  try { replaceTempFile(temp,join(dir,name)); }
+  catch(error) {
+    try { unlinkSync(temp); } catch { /* Preserve the original error. */ }
+    throw error;
+  }
+}
 
 // A separate host attestation, never the worker's own completion claim.
 // Only the fixed temporary files of the specified run are touched.
@@ -32,14 +43,9 @@ export function recordHost(runId:string,report:{summary:string;checks?:string}) 
   if(board.runId!==runId||board.end==='running'||!details||details.host)throw Error('Expected a finished workbench with no host receipt');
   details.host={summary:redactText(report.summary),checks:redactText(report.checks??'')};
   const page=sidebarPage(board,false,details);
-  const replace=(name:string,value:string)=>{
-    const tmp=join(dir,randomUUID()+'.tmp');
-    writeFileSync(tmp,value,{flag:'wx',mode:0o600});
-    renameSync(tmp,join(dir,name));
-  };
   writeFileSync(join(dir,'host.claimed'),'',{flag:'wx',mode:0o600});
-  replace('details.json',JSON.stringify(details));
-  replace('sidebar.html',page);
+  saveSnapshot(dir,'details.json',JSON.stringify(details));
+  saveSnapshot(dir,'sidebar.html',page);
   return {runId,recorded:true,sidebar:pathToFileURL(join(dir,'sidebar.html')).href};
 }
 
@@ -56,12 +62,7 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
     proposals:0, conflicts:0, rejected:0, lanes:plan.workers.map(w=>({
       agent:w.agent, dependsOn:w.dependsOn, phases:Array.from({length:plan.mode==='discussion'?2:1},()=>({status:'waiting',ms:0})),
     })) };
-  function save(name:string, body:string) {
-    const file = join(dir,name);
-    const temp=join(dir,randomUUID()+'.tmp');
-    writeFileSync(temp, body, {mode:0o600,flag:'wx'});
-    renameSync(temp,file);
-  }
+  const save=(name:string,body:string)=>saveSnapshot(dir,name,body);
   let warning = false;
   function paint(required=false) {
     board.updated = Date.now();
@@ -77,7 +78,9 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
       save('sidebar.html', sidebarPage(board,false,live?.details));
     } catch (error) {
       if (required) throw error;
-      if (!warning) console.error('Track output unavailable. Review continues.');
+      const code=(error as NodeJS.ErrnoException).code;
+      if (!warning || board.end!=='running') console.error('Track snapshot update failed ('+(code || 'render')+'). '+
+        (board.end==='running'?'Review continues.':'Use the final board from the host receipt.'));
       warning=true;
     }
   }
@@ -93,6 +96,8 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
     live?.receipt(r);
     phase.status=r.skippedDependency?'skipped':r.status;
     phase.evidence=r.outcome;
+    phase.declaredOutcome=r.declaredOutcome;
+    phase.reasonCode=r.reasonCode;
     phase.ms=r.durationMs??phase.ms;
     phase.tokens=r.usage?.totalTokens;
     phase.stance=r.status==='completed'?r.stance:undefined;
@@ -135,6 +140,16 @@ export function trackView(plan: Plan, runId: string = randomUUID(), detailed=fal
       for(const {phases} of board.lanes)for(const p of phases){
         if(p.status==='waiting')p.status='skipped';
         if(p.status==='running'||p.status==='queued')p.status=end==='failed'?'failed':'canceled';
+      }
+      if(board.mode==='discussion' && end!=='timeout' && end!=='canceled'){
+        const quorum=board.lanes.filter(l=>l.phases[0].status==='completed').length>=2;
+        const notice=councilNotice(board);
+        board.lanes.forEach(({phases},i)=>{
+          if(phases[1].status!=='skipped')return;
+          phases[1].reasonCode=quorum?'first_round_incomplete':'peer_minimum';
+          const row=live?.details.entries['2.'+(i+1)];
+          if(row)row.error=quorum?'该成员首轮未完成，未进入交叉质询。':notice;
+        });
       }
       paint();
       return board;

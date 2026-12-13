@@ -1,13 +1,23 @@
 import { providerFailure } from '../shared/provider-notice';
 import type { LeadSubtask, ToolEventItem, TaskOutcome } from '../shared/types';
 import { redactText } from './log';
+import { reasonLabels, type ReviewDiagnosis } from '../shared/review-reason';
 
 export const workerOutcomeHint = [
   'Report actual results, including any unverified work. Use the final line TAPE_OUTCOME=BLOCKED only if the requested goal could not be attempted, or TAPE_OUTCOME=PARTIAL if part remains unmet.',
   'Omit that line on success and when submitting a Tape proposal. A successful negative existence check or a completed review that finds defects is a valid result.',
 ].join(' ');
 
+// A host review owns one assignment, not delivery or verification of the entire project.
+export const hostOutcomeHint = [
+  'Judge only your own requested deliverables in this round. Give your findings and conclusion.',
+  'A static review is complete once you answer the assigned questions from the allowed evidence. For example, when commands are forbidden, not running tests or checking test discovery is expected. Do not count prohibited actions, optional checks, host validation or future rounds as missing. Never claim you performed them.',
+  'On success, including finding defects or submitting a proposal, omit all status lines.',
+  'Only if a REQUIRED item of this assignment remains unmet, name that item on a separate line TAPE_MISSING=<brief reason in the requested language>, then end with TAPE_OUTCOME=PARTIAL (some required work missing) or TAPE_OUTCOME=BLOCKED (could not attempt the assignment). A required check that was denied is still missing.',
+].join(' ');
+
 const marker = /(?:^|\n)[ \t]*TAPE_OUTCOME=(PARTIAL|BLOCKED)[ \t]*$/;
+const missingLine = /(?:^|\n)[ \t]*TAPE_MISSING=([^\r\n]+)$/;
 
 /** Only clear, standalone progress notices. A short result or a requested quotation is valid. */
 export function progressOnly(text: string, prompt = ''): boolean {
@@ -24,8 +34,13 @@ const requiresBridge = (prompt: string) =>
 
 export function assessWorker(worker: Pick<LeadSubtask,'prompt'|'toolEvents'|'text'|'status'|'failureKind'>) {
   const raw = worker.text.trimEnd();
-  const declared = marker.exec(raw)?.[1];
-  const text = raw.replace(marker,'').trimEnd();
+  const declared = marker.exec(raw)?.[1] as ReviewDiagnosis['declaredOutcome'];
+  const body = raw.replace(marker,'').trimEnd();
+  const missingItem = declared && missingLine.exec(body)?.[1].trim();
+  const text = missingItem ? body.replace(missingLine, '').trimEnd() : body;
+  const diagnosis:ReviewDiagnosis = {};
+  if (declared) diagnosis.declaredOutcome = declared;
+  if (missingItem) diagnosis.missingRequirement = redactText(missingItem).replace(/[\x00-\x1f]/g,' ').slice(0,300);
   const events=worker.toolEvents ?? [];
   const reads=events.flatMap(t=>t.workspaceRead ? [t.workspaceRead] : []);
   const verified=reads.some(r=>r.status==='completed');
@@ -35,12 +50,17 @@ export function assessWorker(worker: Pick<LeadSubtask,'prompt'|'toolEvents'|'tex
   let reason: string | undefined;
   const providerError = providerFailure(text);
   if (providerError && (worker.status === 'completed' || worker.status === 'failed')) {
-    return { text, outcome: useful ? 'partial' as const : 'blocked' as const, reason: providerError };
+    diagnosis.reasonCode='provider_error';
+    return { text, outcome: useful ? 'partial' as const : 'blocked' as const, reason: providerError, diagnosis };
   }
   if ((worker.status === 'completed' || worker.status === 'failed') && progressOnly(text, worker.prompt)) {
-    return { text, outcome: useful ? 'partial' as const : 'blocked' as const, reason: '引擎只返回了进度说明，缺少最终结果。' };
+    diagnosis.reasonCode='progress_only';
+    return { text, outcome: useful ? 'partial' as const : 'blocked' as const, reason: '引擎只返回了进度说明，缺少最终结果。', diagnosis };
   }
-  if (worker.status==='failed' && worker.failureKind==='approval_blocked') outcome=useful?'partial':'blocked';
+  if (worker.status==='failed' && worker.failureKind==='approval_blocked') {
+    outcome=useful?'partial':'blocked';
+    diagnosis.reasonCode='approval_blocked';
+  }
   if (worker.status==='completed') {
     const required = requiresBridge(worker.prompt);
     const requested = ['checkPath', 'listDirectory'].filter(name => worker.prompt.toLowerCase().includes(name.toLowerCase()));
@@ -52,19 +72,29 @@ export function assessWorker(worker: Pick<LeadSubtask,'prompt'|'toolEvents'|'tex
       !reads.slice(i + 1).some(later => later.status === 'completed' && later.operation === r.operation));
     if (missing) {
       outcome=useful?'partial':'blocked';
-      reason='未取得任务要求的 Tape 工具回执。';
-    } else if (declared || !text && !useful || unresolved && !text ||
-        (!useful && !verified && /^(?:我)?(?:无法执行|未能执行|权限被拒绝|I (?:cannot|could not) (?:run|execute|access)|unable to execute)/i.test(text))) {
-      outcome=declared==='PARTIAL' || useful ? 'partial':'blocked';
-    } else if (failedRead || (unresolved && !useful && /(?:拒绝|被拦截|未成功|denied|blocked|unable to)/i.test(text))) {
+      diagnosis.reasonCode='missing_receipt';
+      const absent = requested.filter(name=>!bridgeReads.some(r=>r.operation===name));
+      reason='未取得任务要求的 Tape 工具回执。'+(absent.length?'缺少 '+absent.join('、')+'。':'');
+    } else if (failedRead) {
       outcome=useful?'partial':'blocked';
+      diagnosis.reasonCode='read_blocked';
+    } else if (declared) {
+      outcome=declared==='PARTIAL' || useful ? 'partial':'blocked';
+      diagnosis.reasonCode=declared==='PARTIAL'?'declared_partial':'declared_blocked';
+    } else if (!text) {
+      outcome=useful?'partial':'blocked';
+      diagnosis.reasonCode=unresolved?'tool_error':'no_answer';
+    } else if (!useful && (/^(?:我)?(?:无法执行|未能执行|权限被拒绝|I (?:cannot|could not) (?:run|execute|access)|unable to execute)/i.test(text)
+        || (unresolved && /(?:拒绝|被拦截|未成功|denied|blocked|unable to)/i.test(text)))) {
+      outcome='blocked';
+      diagnosis.reasonCode=unresolved?'tool_error':'approval_blocked';
     } else if (verified) {
       outcome='verified'; // A read was independently observed, not a certificate for the entire task.
     } else outcome='reported';
   }
-  if(outcome==='blocked')reason ??= '任务受阻，未能完成目标。';
-  if(outcome==='partial')reason ??= '任务仅部分完成，请核对剩余项目。';
-  return {text,outcome,reason};
+  if (diagnosis.reasonCode) reason ??= reasonLabels[diagnosis.reasonCode]+'。';
+  if (diagnosis.missingRequirement) reason=(reason??'')+'成员说明：'+diagnosis.missingRequirement;
+  return {text,outcome,reason,diagnosis};
 }
 
 // Only metadata produced by Tape. Never re-inject full terminal output as instructions.

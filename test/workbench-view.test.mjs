@@ -5,6 +5,8 @@ import {readFileSync,rmSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {trackView} from '../build/test-core.mjs';
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 
 function start(t,workers,mode='lead'){
   const view=trackView({prompt:'LOCAL_GOAL',mode,workers},randomUUID(),true);
@@ -12,6 +14,32 @@ function start(t,workers,mode='lead'){
   t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}));
   return {view,read:()=>JSON.parse(readFileSync(join(dir,'details.json'),'utf8'))};
 }
+
+test('a busy Windows reader cannot lose the final snapshot and failed replacements leave no draft',t=>{
+  const {view}=start(t,[{agent:'dsh'}]);
+  const dir=dirname(view.path);
+  let code='EIO', attempted=0;
+  const rename=fs.renameSync;
+  const warnings=[];
+  t.mock.method(console,'error',s=>warnings.push(s));
+  fs.renameSync=(from,to)=>{
+    if(to===join(dir,'status.json') && ++attempted===1)throw Object.assign(Error('fake lock'),{code});
+    return rename(from,to);
+  };
+  syncBuiltinESMExports();
+  try {
+    view.update({taskId:'1.1',status:'running'});
+    assert.equal(attempted,1);
+    assert.match(warnings[0],/EIO/);
+    assert.equal(fs.readdirSync(dir).some(f=>f.endsWith('.tmp')),false);
+    if(process.platform==='win32'){attempted=0;code='EPERM';}
+    view.finish('completed',[{id:'1.1',status:'completed',text:'ok'}]);
+    assert.equal(attempted,2);
+    assert.equal(JSON.parse(readFileSync(join(dir,'status.json'),'utf8')).end,'completed');
+    assert.equal(warnings.length,1);
+    assert.equal(fs.readdirSync(dir).some(f=>f.endsWith('.tmp')),false);
+  } finally { fs.renameSync=rename; syncBuiltinESMExports(); }
+});
 
 test('detailed tracks preserve Anti and DeepSeek effort labels without disclosing them on the status board',t=>{
   const workers=['medium','xhigh','max','unfamiliar'].map(effort=>({agent:'anti',model:'PRIVATE_MODEL',effort}));

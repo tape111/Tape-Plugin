@@ -18,38 +18,38 @@
 
 ## Engine support
 
-| Engine | Status | Capabilities and test coverage |
+| Engine | Status | How to use it |
 | --- | --- | --- |
-| Codex | **Supported** | Can host a run or review work as a member. Tested alongside DeepSeek in Lead. |
-| Antigravity | **Supported** | Select a model and reasoning effort. Quota errors are reported without switching models. |
-| DeepSeek Harness | **Supported** | Tested in Lead, file proposals, two-round Council and single-speaker Meeting. Defaults to Flash at low effort. |
-| OpenCode | **Supported** | Big Pickle completed a read-only Lead task. Native reads may count only as tool calls. |
-| Claude Code | **Verification pending** | The adapter is included. End-to-end testing with a live account is still pending. |
+| Codex | **Supported** | Coordinate work in the current chat or ask a separate Codex worker for an independent review. |
+| Antigravity | **Supported** | Pick a model available in the local client for a task or review. |
+| DeepSeek Harness | **Supported** | Inspect code, propose edits or join a Council or Meeting. |
+| OpenCode | **Supported** | Use a configured provider and optionally specify a model by ID. |
+| Claude Code | **Verification pending** | The CLI adapter is available. The full workflow still needs verification. |
 
-The plugin uses your existing local authorizations. Providers determine model access and pricing. [Setup and verification details](docs/guide.en.md#engine-support)
+The plugin uses your existing client sign-ins. [Setup requirements and engine IDs](docs/guide.en.md#engine-support)
 
 ## Inside the tracks panel
 
 These screenshots replay real tasks in the Chinese v0.6.0 panel. Select a heading to switch views or an image to see it full size.
 
 <details name="tape-plugin-screens" open>
-  <summary><strong>Lead</strong> &nbsp;·&nbsp; DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed.</summary>
-  <p align="center"><a href="assets/screens/lead.png"><img src="assets/screens/lead.png" width="100%" alt="Lead · DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed."></a></p>
+  <summary><strong>Lead</strong> &nbsp;·&nbsp; Review proposed tests, independent feedback and verification results in one track.</summary>
+  <p align="center"><a href="assets/screens/lead.png"><img src="assets/screens/lead.png" width="100%" alt="Lead · Review proposed tests, independent feedback and verification results in one track."></a></p>
 </details>
 
 <details name="tape-plugin-screens">
-  <summary><strong>Council</strong> &nbsp;·&nbsp; Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker.</summary>
-  <p align="center"><a href="assets/screens/council.png"><img src="assets/screens/council.png" width="100%" alt="Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker."></a></p>
+  <summary><strong>Council</strong> &nbsp;·&nbsp; Switch reviewers to compare initial proposals, peer feedback and final positions.</summary>
+  <p align="center"><a href="assets/screens/council.png"><img src="assets/screens/council.png" width="100%" alt="Council · Switch reviewers to compare initial proposals, peer feedback and final positions."></a></p>
 </details>
 
 <details name="tape-plugin-screens">
-  <summary><strong>Meeting</strong> &nbsp;·&nbsp; One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests.</summary>
-  <p align="center"><a href="assets/screens/meeting.png"><img src="assets/screens/meeting.png" width="536" alt="Meeting · One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests."></a></p>
+  <summary><strong>Meeting</strong> &nbsp;·&nbsp; Follow the speakers in order and review the host’s decisions and next steps.</summary>
+  <p align="center"><a href="assets/screens/meeting.png"><img src="assets/screens/meeting.png" width="536" alt="Meeting · Follow the speakers in order and review the host’s decisions and next steps."></a></p>
 </details>
 
 <details name="tape-plugin-screens">
-  <summary><strong>File review</strong> &nbsp;·&nbsp; The host inspects a proposed fix for fractional pixel boundaries before writing the file.</summary>
-  <p align="center"><a href="assets/screens/diff.png"><img src="assets/screens/diff.png" width="731" alt="File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file."></a></p>
+  <summary><strong>File review</strong> &nbsp;·&nbsp; Compare each proposed edit with the original and see who suggested it before writing.</summary>
+  <p align="center"><a href="assets/screens/diff.png"><img src="assets/screens/diff.png" width="731" alt="File review · Compare each proposed edit with the original and see who suggested it before writing."></a></p>
 </details>
 
 ## Pick a workflow
@@ -70,7 +70,7 @@ codex plugin add tape@tape-local
 codex plugin list --marketplace tape-local --json
 ~~~
 
-After installation or an upgrade, start a new Codex chat. Preview a run before spending any model quota.
+After installation or an upgrade, start a new Codex chat. Preview the run without calling a model.
 
 > Use `$tape:tape-review` to check whether Codex and DeepSeek can join a two-round Council. Tell me the maximum number of calls. Do not dispatch anyone yet.
 

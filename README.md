@@ -18,38 +18,38 @@
 
 ## 引擎适配
 
-| 引擎 | 状态 | 使用与验证情况 |
+| 引擎 | 状态 | 可以怎么用 |
 | --- | --- | --- |
-| Codex | **已适配** | 可作主代理，也能作为成员独立复核。已与 DeepSeek 完成分工。 |
-| Antigravity | **已适配** | 可指定模型和推理强度。遇到限额会报告原因，保留原选择。 |
-| DeepSeek Harness | **已适配** | 已实测分工、文件提案、两轮议会和单人会议。默认使用 Flash 低强度。 |
-| OpenCode | **已适配** | 已用 Big Pickle 完成只读分工。原生读取可能只计入工具调用。 |
-| Claude Code | **待验证** | 已有接入入口，仍需用真实账号完成端到端验证。 |
+| Codex | **已适配** | 在当前对话中统筹任务，也可派另一个 Codex 独立复核。 |
+| Antigravity | **已适配** | 从本机客户端选择模型，参与分工或评审。 |
+| DeepSeek Harness | **已适配** | 检查代码、提出文件修改建议，或参与议会和接力会议。 |
+| OpenCode | **已适配** | 使用已配置的模型服务，可点名提供商和模型。 |
+| Claude Code | **待验证** | 已接入 CLI，完整协作流程待验证。 |
 
-插件沿用本机引擎的授权。可用模型和费用取决于服务商。[查看接入要求和验证范围](docs/guide.md#引擎适配)
+插件沿用本机客户端的授权。[查看接入要求与引擎 ID](docs/guide.md#引擎适配)
 
 ## 协作轨道实拍
 
 以下是 v0.6.0 面板回放的真实任务。点击标题切换视图，点击图片查看原图。
 
 <details name="tape-plugin-screens" open>
-  <summary><strong>Lead 分工</strong> &nbsp;·&nbsp; DeepSeek 提交两条边界测试，Codex 独立复核预期值。主代理写入后，11 项测试全部通过。</summary>
-  <p align="center"><a href="assets/screens/lead.png"><img src="assets/screens/lead.png" width="100%" alt="Lead 分工 · DeepSeek 提交两条边界测试，Codex 独立复核预期值。主代理写入后，11 项测试全部通过。"></a></p>
+  <summary><strong>Lead 分工</strong> &nbsp;·&nbsp; 在同一条主轨上查看测试提案、独立复核意见和验证结果。</summary>
+  <p align="center"><a href="assets/screens/lead.png"><img src="assets/screens/lead.png" width="100%" alt="Lead 分工 · 在同一条主轨上查看测试提案、独立复核意见和验证结果。"></a></p>
 </details>
 
 <details name="tape-plugin-screens">
-  <summary><strong>Council 议会</strong> &nbsp;·&nbsp; 两位 DeepSeek 成员交叉检查取色器。切换成员，就能对照首轮提案、次轮质询和最终立场。</summary>
-  <p align="center"><a href="assets/screens/council.png"><img src="assets/screens/council.png" width="100%" alt="Council 议会 · 两位 DeepSeek 成员交叉检查取色器。切换成员，就能对照首轮提案、次轮质询和最终立场。"></a></p>
+  <summary><strong>Council 议会</strong> &nbsp;·&nbsp; 切换成员，对照首轮提案、次轮质询和最终立场。</summary>
+  <p align="center"><a href="assets/screens/council.png"><img src="assets/screens/council.png" width="100%" alt="Council 议会 · 切换成员，对照首轮提案、次轮质询和最终立场。"></a></p>
 </details>
 
 <details name="tape-plugin-screens">
-  <summary><strong>Meeting 接力会议</strong> &nbsp;·&nbsp; 单人示例中，DeepSeek 发现还有两项测试未跑。主代理核算后，将结论写入同一条轨道。</summary>
-  <p align="center"><a href="assets/screens/meeting.png"><img src="assets/screens/meeting.png" width="536" alt="Meeting 接力会议 · 单人示例中，DeepSeek 发现还有两项测试未跑。主代理核算后，将结论写入同一条轨道。"></a></p>
+  <summary><strong>Meeting 接力会议</strong> &nbsp;·&nbsp; 按发言顺序回看讨论，查看主代理整理的结论和待办。</summary>
+  <p align="center"><a href="assets/screens/meeting.png"><img src="assets/screens/meeting.png" width="536" alt="Meeting 接力会议 · 按发言顺序回看讨论，查看主代理整理的结论和待办。"></a></p>
 </details>
 
 <details name="tape-plugin-screens">
-  <summary><strong>文件差异</strong> &nbsp;·&nbsp; 取色器的色块边界落在小数像素上。主代理可在写入前核对成员提交的逐行修改。</summary>
-  <p align="center"><a href="assets/screens/diff.png"><img src="assets/screens/diff.png" width="731" alt="文件差异 · 取色器的色块边界落在小数像素上。主代理可在写入前核对成员提交的逐行修改。"></a></p>
+  <summary><strong>文件差异</strong> &nbsp;·&nbsp; 在写入前逐行对照原文与建议，查看改动来源。</summary>
+  <p align="center"><a href="assets/screens/diff.png"><img src="assets/screens/diff.png" width="731" alt="文件差异 · 在写入前逐行对照原文与建议，查看改动来源。"></a></p>
 </details>
 
 ## 选一种协作方式

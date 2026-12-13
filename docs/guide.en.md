@@ -4,21 +4,21 @@
 
 > **Prefer a dedicated workspace?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent projects, chat, full meetings and a visual workbench. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md) · Private repository.
 
-**No Tape account or desktop installation is required.** Existing client authorizations, provider permissions, quotas and fees apply. Access to this private repository and its downloads requires GitHub permission.
+**No Tape account or desktop installation is required.** The plugin uses your existing client sign-ins. Provider permissions and pricing apply. Access to this private repository and its downloads requires GitHub permission.
 
 ## Engine support
 
-Use these IDs to assign work on Windows x64. **Supported** describes the plugin’s integration with a client. Check model access and quota in that client before dispatch.
+On Windows x64, name the engine and model you want or let the host choose. If you use a script, set `agent` to one of these IDs.
 
 | Engine | ID | Status | How to use it |
 | --- | --- | --- | --- |
 | Codex | `codex` | Supported | The current Codex chat can delegate an independent review to another Codex worker. |
-| Antigravity | `anti` | Supported | Use the exact model ID and an effort level offered by the client. Check the receipt for unsupported combinations or quota limits. |
-| DeepSeek Harness | `dsh` | Supported | Defaults to `deepseek-flash` at low effort. Choose `low` or `high`. |
+| Antigravity | `anti` | Supported | Pick a model available in the local client. Use its full ID in scripts. |
+| DeepSeek Harness | `dsh` | Supported | Use the authorized local client. Set `model` to request a specific model. |
 | OpenCode | `opencode` | Supported | Requires OpenCode 2.x from 2.4 onward with ACP session deletion. Use the full `provider/model` ID. |
-| Claude Code | `claude` | Verification pending | The CLI adapter is included. A full run with a live account is still pending. |
+| Claude Code | `claude` | Verification pending | The CLI adapter is available. The full workflow still needs verification. |
 
-**Reading a receipt.** A two-member DeepSeek Council returned all four replies. In a separate OpenCode Lead task, Big Pickle returned an answer and three completed native `read` events. The latter lacked individual file receipts, so Tape showed `reported`. To confirm what was read, check file references against the host’s findings. A `verified` result confirms a successful read. The conclusion still needs review.
+**Reading a receipt.** `reported` means a member returned an answer. `verified` indicates that the plugin also recorded a successful read. Check the cited files and the host’s findings before accepting a conclusion.
 
 ## Install in Codex
 
@@ -38,9 +38,9 @@ If you used an earlier preview, first check the existing source with `codex plug
 
 > Use $tape:tape-review to investigate startup failures. Ask Codex to review entry points and OpenCode to inspect configuration. Report the evidence and wait before editing.
 
-Lead · DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed.
+Lead · Review proposed tests, independent feedback and verification results in one track.
 
-<p align="center"><a href="../assets/screens/lead.png"><img src="../assets/screens/lead.png" width="100%" alt="Lead · DeepSeek proposed two boundary tests. Codex checked the expected values. The host applied the change and all 11 tests passed."></a></p>
+<p align="center"><a href="../assets/screens/lead.png"><img src="../assets/screens/lead.png" width="100%" alt="Lead · Review proposed tests, independent feedback and verification results in one track."></a></p>
 
 **Meeting** (`meeting`) gives 1–5 participants one turn each in the order supplied. Each participant can read up to 1,800 characters from each earlier successful reply. A failed speaker does not prevent later independent turns. Check availability before dispatch. The host records decisions, dissent and next steps with `--record`. Use the desktop app for open-ended discussion.
 
@@ -48,17 +48,17 @@ Lead · DeepSeek proposed two boundary tests. Codex checked the expected values.
 
 **If the panel is missing**, use the exact `panel.arguments.runId` returned by `--plan` for `tape_panel`. A busy host may show it inline or keep it collapsed. Open the same run’s `sidebar` URL as a fallback. A desktop meeting has its own identifier. The most recent plugin track may belong to another task. Avoid resubmitting the request.
 
-Meeting · One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests.
+Meeting · Follow the speakers in order and review the host’s decisions and next steps.
 
-<p align="center"><a href="../assets/screens/meeting.png"><img src="../assets/screens/meeting.png" width="536" alt="Meeting · One DeepSeek speaker checked a sample test report. The host recorded the decision and the two outstanding tests."></a></p>
+<p align="center"><a href="../assets/screens/meeting.png"><img src="../assets/screens/meeting.png" width="536" alt="Meeting · Follow the speakers in order and review the host’s decisions and next steps."></a></p>
 
 **Council** (`council` or `discussion`) starts with 2–5 reviewers. Successful reviewers see up to 1,800 characters of each successful first answer and can revise their conclusions. If fewer than two usable answers arrive, the second round is skipped. Only explicit second-round stances count as votes. Votes cannot authorize a change.
 
 > Use $tape:tape-review to have two available models evaluate the migration, then review each other's answers. Summarize agreement, differences and missing evidence.
 
-Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker.
+Council · Switch reviewers to compare initial proposals, peer feedback and final positions.
 
-<p align="center"><a href="../assets/screens/council.png"><img src="../assets/screens/council.png" width="100%" alt="Council · Two DeepSeek reviewers compared their first answers with the peer review. Both recommended changes to the color picker."></a></p>
+<p align="center"><a href="../assets/screens/council.png"><img src="../assets/screens/council.png" width="100%" alt="Council · Switch reviewers to compare initial proposals, peer feedback and final positions."></a></p>
 
 **If the second round is skipped**, the panel shows how many first-round answers qualified and why. Peer review requires at least two complete answers. Reviewers assess only their own assignment in the current round. Prohibited actions, host verification and later rounds are outside that scope. An explicit report of missing required work still excludes the reviewer.
 
@@ -76,29 +76,31 @@ For an inline card call `tape_tracks` with the run ID. The detailed workbench sa
 
 For a read-only run, omit the top-level `proposalFiles` or pass `[]`. Both disable all proposals. Use the top-level `proposalFiles` for 1–8 exact project-relative change targets. Give each worker its own subset of `proposalFiles`. On a worker, an empty array disables submissions and omission inherits the global list. This does not restrict reads. Workers submit structured changes through a tool. The plugin checks original text and scope, groups duplicates and flags conflicts. Council only collects final-round requests. Legacy text fallback cannot override a tool refusal. Timed-out submissions remain separate in `proposals.held` for review.
 
-File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file.
+File review · Compare each proposed edit with the original and see who suggested it before writing.
 
-<p align="center"><a href="../assets/screens/diff.png"><img src="../assets/screens/diff.png" width="731" alt="File review · The host inspects a proposed fix for fractional pixel boundaries before writing the file."></a></p>
+<p align="center"><a href="../assets/screens/diff.png"><img src="../assets/screens/diff.png" width="731" alt="File review · Compare each proposed edit with the original and see who suggested it before writing."></a></p>
 
-The host reviews, integrates and tests within existing permissions. If a decision is needed, use `tape_confirm` once with the report's `confirmation.handle`. Supported MCP clients can return full, partial or no consent in one form. Encrypted action labels and digests are stored separately. Keep raw output private. Handles expire after 15 minutes and form requests time out after two minutes. Cancellation, timeout and refusal grant nothing. In local tests Codex forwarded the form under `on-request` and canceled it under `never`. Leave the batch pending if there is no explicit selection. No tool applies edits or grants sandbox permissions. After verifying results, send `{"summary":"Work performed","checks":"Observed results"}` to `node $entry --record <runId>` once for a finished workbench. Refresh to see the receipt.
+The host reviews, integrates and tests within existing permissions. If a decision is needed, use `tape_confirm` once with the report's `confirmation.handle`. Supported MCP clients can return full, partial or no consent in one form. Encrypted action labels and digests are stored separately. Keep raw output private. Handles expire after 15 minutes and form requests time out after two minutes. Cancellation, timeout and refusal grant nothing. Codex approval settings can affect whether a form appears. Leave the batch pending if there is no explicit selection. No tool applies edits or grants sandbox permissions. After verifying results, send `{"summary":"Work performed","checks":"Observed results"}` to `node $entry --record <runId>` once for a finished workbench. Refresh to see the receipt.
 
 ## Accounts, data and permissions
 
-The plugin uses locally authorized Codex CLI, Antigravity, DeepSeek Harness, OpenCode or Claude Code clients. Detection alone cannot verify account access. Codex workers use ephemeral threads with native memory off. The host chat follows host settings. Stock DSH and Anti store sessions separately. Anti needs compatible system credentials and supports an explicit model and effort such as `low`. Check quota and incomplete tool receipts before relying on answers. Claude requests no session persistence or auto memory. OpenCode removes only the newly created session on completion. Interrupted runs may leave records. Custom profiles, caches, plugins and quota may be shared. Selected providers may receive project context and Meeting, Council or dependency excerpts. Confirm that sharing is allowed and leave credentials out of prompts.
+The plugin uses locally authorized Codex CLI, Antigravity, DeepSeek Harness, OpenCode or Claude Code clients. Detection alone cannot verify account access. Codex workers use ephemeral threads with native memory off. The host chat follows host settings. Stock DSH and Anti store sessions separately. Anti uses compatible system credentials when available. Claude requests no session persistence or auto memory. OpenCode removes only the newly created session on completion. Interrupted runs may leave records. Custom profiles, caches and plugins may be shared. Selected providers may receive project context and Meeting, Council or dependency excerpts. Confirm that sharing is allowed and leave credentials out of prompts.
 
 Workers can report blocked actions. The host decides whether to request approval and perform any changes. The optional local HTML tracks page shows engine names, rounds and status. It refreshes every two seconds until completion and stays in the temporary directory. Stop, retry and drag controls are not available in this build.
 
 ## Other hosts
 
-Point to the extracted entry script and run it from the target project directory. The first example detects clients. The second uses model quota.
+Point to the extracted entry script and run it from the target project directory. The first command detects clients. The remaining commands preview the plan and run it if the check passes.
 
 ~~~powershell
 $entry = 'C:\Tools\Tape-Plugin\plugins\tape\skills\tape-review\scripts\review.mjs'
 node $entry --engines
-'{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}]}' | node $entry --workbench
+$plan = '{"mode":"lead","prompt":"Locate the test entry point","workers":[{"agent":"codex"}],"timeoutSeconds":120}'
+$preview = $plan | node $entry --plan | ConvertFrom-Json
+if ($preview.canStart) { $plan | node $entry --workbench $preview.ticket }
 ~~~
 
-Read and write UTF-8 JSON. Set `mode` to `lead`, `meeting`, `council` or `discussion`. Each worker has an `agent` of `codex`, `anti`, `dsh`, `opencode` or `claude` and optional `model` and `prompt` fields. DeepSeek Harness defaults to `deepseek-flash` with low effort. Set `effort` to `low` or `high` for DSH. Inspect each result's `status`, `outcome` and `evidence` even when the process exits successfully. The optional `tracks` path is also printed to stderr. Native plugin installation in other hosts is unverified.
+Read and write UTF-8 JSON. Set `mode` to `lead`, `meeting`, `council` or `discussion`. Each worker has an `agent` of `codex`, `anti`, `dsh`, `opencode` or `claude` and optional `model` and `prompt` fields. Inspect each result's `status`, `outcome` and `evidence` even when the process exits successfully. The optional `tracks` path is also printed to stderr. Native plugin installation in other hosts is unverified.
 
 ## Development
 
@@ -110,7 +112,7 @@ npm.cmd run verify
 npm.cmd run package
 ~~~
 
-The archive and checksums are written to `dist`. The 77 automated tests for v0.6.1 cover dispatch, permission boundaries, receipts and panel refresh. Live checks included Codex and DeepSeek working together in Lead, DeepSeek file proposals and a single-speaker Meeting, plus the Council and OpenCode examples above. Antigravity model and effort selection, multi-speaker relay order and partial form approval were tested with simulated responses.
+The archive and checksums are written to `dist`. Automated tests cover dispatch, permission boundaries, receipts and panel refresh.
 
 ## Remove
 

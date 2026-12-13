@@ -6,11 +6,25 @@
 
 **独立运行，无需安装 Tape 桌面版，也无需注册或登录 Tape。** 插件沿用本机引擎已有的授权。在线模型仍受服务商的权限、用量和计费规则约束。访问私有仓库及下载附件需要相应的 GitHub 权限。
 
+## 引擎适配
+
+在 Windows x64 上，主代理可以按下表的引擎 ID 派发任务。**已适配**表示插件能对接该引擎。账号能否使用某个模型、当前额度是否足够，需要在对应客户端确认。
+
+| 引擎 | ID | 状态 | 如何选用 |
+| --- | --- | --- | --- |
+| Codex | `codex` | 已适配 | 当前对话负责统筹时，也可派另一个 Codex 成员做独立复核。 |
+| Antigravity | `anti` | 已适配 | 传入客户端提供的完整模型 ID 和支持的强度。限额或不支持的组合会返回错误。 |
+| DeepSeek Harness | `dsh` | 已适配 | 默认 `deepseek-flash` 和低强度，可选 `low` 或 `high`。 |
+| OpenCode | `opencode` | 已适配 | 需支持 ACP 会话删除的 OpenCode 2.x（2.4 起）。建议指定完整的 `提供商/模型` ID。 |
+| Claude Code | `claude` | 待验证 | 已接入 CLI，真实账号下的完整任务流程仍需验证。 |
+
+**如何看回执。** 一次两人 DeepSeek 议会收齐了 4 份答复，单人 OpenCode 分工则收到了 Big Pickle 的结论和 3 次成功的原生 `read` 事件。后者没有附逐文件的独立读取记录，因此显示 `reported`。需要确认读了哪些文件时，请核对具体路径、引用和主代理的复查结果。`verified` 表示记录到成功的读取，结论仍需核验。
+
 ## 在 Codex 中安装
 
 准备 Node.js 22.13 或更高版本、支持 `codex plugin` 的 Codex CLI，以及至少一个可用的编程客户端。当前验证平台为 Windows x64。
 
-1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.6.1.zip` 核对随包的 `SHA256SUMS.txt`，再完整解压到固定目录。
+1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.6.1.zip` 核对[发布页校验文件](https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/SHA256SUMS.txt)，再完整解压到固定目录。
 2. 在含 `.agents` 和 `plugins` 的解压目录打开 PowerShell，执行以下命令。已克隆本仓库的用户可在仓库根目录执行相同命令。两个入口都已包含可运行脚本。
 
 ~~~powershell
@@ -119,7 +133,7 @@ npm.cmd run verify
 npm.cmd run package
 ~~~
 
-安装包和校验表生成在 `dist`。验证覆盖任务编排、权限边界和独立入口。已用真实 DeepSeek Harness 验证分工、工具提交、两轮议会和单人会议。多人会议接力使用本地模拟响应验证。Codex 的表单协议使用本地模拟选项验证。其余引擎的在线协作和真人点击仍待验证。
+安装包和校验表生成在 `dist`。v0.6.1 的 77 项自动化测试覆盖任务编排、权限边界、回执和轨道刷新。实机验证包括 Codex 与 DeepSeek 协作分工、DeepSeek 文件提案和单人会议，以及上面的议会与 OpenCode 示例。Antigravity 的模型和强度选择、多人接力顺序、审批表单的部分选择使用模拟响应测试。
 
 ## 卸载
 

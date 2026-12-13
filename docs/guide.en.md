@@ -6,11 +6,25 @@
 
 **No Tape account or desktop installation is required.** Existing client authorizations, provider permissions, quotas and fees apply. Access to this private repository and its downloads requires GitHub permission.
 
+## Engine support
+
+Use these IDs to assign work on Windows x64. **Supported** describes the plugin’s integration with a client. Check model access and quota in that client before dispatch.
+
+| Engine | ID | Status | How to use it |
+| --- | --- | --- | --- |
+| Codex | `codex` | Supported | The current Codex chat can delegate an independent review to another Codex worker. |
+| Antigravity | `anti` | Supported | Use the exact model ID and an effort level offered by the client. Check the receipt for unsupported combinations or quota limits. |
+| DeepSeek Harness | `dsh` | Supported | Defaults to `deepseek-flash` at low effort. Choose `low` or `high`. |
+| OpenCode | `opencode` | Supported | Requires OpenCode 2.x from 2.4 onward with ACP session deletion. Use the full `provider/model` ID. |
+| Claude Code | `claude` | Verification pending | The CLI adapter is included. A full run with a live account is still pending. |
+
+**Reading a receipt.** A two-member DeepSeek Council returned all four replies. In a separate OpenCode Lead task, Big Pickle returned an answer and three completed native `read` events. The latter lacked individual file receipts, so Tape showed `reported`. To confirm what was read, check file references against the host’s findings. A `verified` result confirms a successful read. The conclusion still needs review.
+
 ## Install in Codex
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. This build was tested on Windows x64.
 
-Install directly from this revision, or use `Tape-Plugin-0.6.1.zip`. Check its SHA-256 against `SHA256SUMS.txt`, then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+Install directly from this revision, or use `Tape-Plugin-0.6.1.zip`. Check its SHA-256 against the [release checksum](https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/SHA256SUMS.txt), then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path
@@ -96,7 +110,7 @@ npm.cmd run verify
 npm.cmd run package
 ~~~
 
-The archive and checksums are written to `dist`. Tests cover dispatch, permissions and the standalone script. Live DeepSeek Harness runs covered Lead, tool submissions, two-round Council and a single-speaker Meeting. The multi-speaker relay was tested with simulated responses. Codex protocol checks used simulated choices. Other providers and manual desktop clicks remain unverified.
+The archive and checksums are written to `dist`. The 77 automated tests for v0.6.1 cover dispatch, permission boundaries, receipts and panel refresh. Live checks included Codex and DeepSeek working together in Lead, DeepSeek file proposals and a single-speaker Meeting, plus the Council and OpenCode examples above. Antigravity model and effort selection, multi-speaker relay order and partial form approval were tested with simulated responses.
 
 ## Remove
 

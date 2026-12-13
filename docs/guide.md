@@ -2,9 +2,9 @@
 
 [回到主页](../README.md) · [v0.6.1](https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.1) · [English](guide.en.md)
 
-> **需要独立的协作工作区？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供项目历史、直聊、完整会议和可视化工作台。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md) · 需仓库访问权限。
+> **需要独立的协作工作区？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供项目历史、直聊、完整会议和可视化工作台。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md)
 
-**独立运行，无需安装 Tape 桌面版，也无需注册或登录 Tape。** 插件沿用本机引擎已有的授权。在线模型仍受服务商的权限、用量和计费规则约束。访问私有仓库及下载附件需要相应的 GitHub 权限。
+**独立运行，无需安装 Tape 桌面版，也无需注册或登录 Tape。** 插件沿用本机引擎已有的授权。在线模型仍受服务商的权限、用量和计费规则约束。
 
 ## 引擎适配
 
@@ -23,6 +23,18 @@
 ## 在 Codex 中安装
 
 准备 Node.js 22.13 或更高版本、支持 `codex plugin` 的 Codex CLI，以及至少一个可用的编程客户端。当前验证平台为 Windows x64。
+
+**通过 GitHub 安装。** 已安装 Git 的用户可以在 PowerShell 中直接添加 Tape 插件源。若已添加过 `tape-local`，请先通过 `codex plugin marketplace list` 核对来源，避免重复添加。
+
+~~~powershell
+codex plugin marketplace add https://github.com/tape111/Tape-Plugin.git
+codex plugin add tape@tape-local
+codex plugin list --marketplace tape-local --json
+~~~
+
+安装完成后，新开一个 Codex 对话加载 Tape。
+
+**通过 ZIP 或源码目录安装。**
 
 1. 从此版本源码目录安装，或用 `Get-FileHash .\Tape-Plugin-0.6.1.zip` 核对[发布页校验文件](https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/SHA256SUMS.txt)，再完整解压到固定目录。
 2. 在含 `.agents` 和 `plugins` 的解压目录打开 PowerShell，执行以下命令。已克隆本仓库的用户可在仓库根目录执行相同命令。两个入口都已包含可运行脚本。

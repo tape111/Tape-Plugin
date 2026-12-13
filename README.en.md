@@ -14,7 +14,7 @@
   <a href="README.md" lang="zh-CN">中文</a>
 </p>
 
-> **Want a workspace with project history?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent project chats, open discussion and individual task retries. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md) · Each private repository requires access.
+> **Want a workspace with project history?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent project chats, open discussion and individual task retries. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md)
 
 ## Engine support
 
@@ -62,13 +62,15 @@ These screenshots replay real tasks in the Chinese v0.6.0 panel. Select a headin
 
 ## Install and try it
 
-On Windows, prepare Node.js 22.13+, a plugin-capable Codex CLI and at least one authorized engine. Verify the ZIP against its SHA-256 checksum, then extract the entire archive to a permanent folder. Open PowerShell in the folder containing `.agents` and `plugins`.
+On Windows, install Git, Node.js 22.13+, a plugin-capable Codex CLI and at least one authorized engine. Add the Tape marketplace directly from GitHub in PowerShell.
 
 ~~~powershell
-codex plugin marketplace add (Get-Location).Path
+codex plugin marketplace add https://github.com/tape111/Tape-Plugin.git
 codex plugin add tape@tape-local
 codex plugin list --marketplace tape-local --json
 ~~~
+
+Already using `tape-local`? Check its source with `codex plugin marketplace list` first. [Install from a ZIP instead](docs/guide.en.md#install-in-codex).
 
 After installation or an upgrade, start a new Codex chat. Preview the run without calling a model.
 

@@ -2,9 +2,9 @@
 
 [Home](../README.en.md) · [v0.6.1](https://github.com/tape111/Tape-Plugin/releases/tag/v0.6.1) · [中文](guide.md)
 
-> **Prefer a dedicated workspace?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent projects, chat, full meetings and a visual workbench. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md) · Private repository.
+> **Prefer a dedicated workspace?** [Tape for Windows](https://github.com/tape111/Tape) adds persistent projects, chat, full meetings and a visual workbench. [Desktop guide](https://github.com/tape111/Tape/blob/main/docs/guide.en.md)
 
-**No Tape account or desktop installation is required.** The plugin uses your existing client sign-ins. Provider permissions and pricing apply. Access to this private repository and its downloads requires GitHub permission.
+**No Tape account or desktop installation is required.** The plugin uses your existing client sign-ins. Provider permissions and pricing apply.
 
 ## Engine support
 
@@ -24,7 +24,17 @@ On Windows x64, name the engine and model you want or let the host choose. If yo
 
 Use Node.js 22.13+, a Codex CLI with plugin support, and at least one configured local engine. This build was tested on Windows x64.
 
-Install directly from this revision, or use `Tape-Plugin-0.6.1.zip`. Check its SHA-256 against the [release checksum](https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/SHA256SUMS.txt), then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
+**Install from GitHub.** With Git installed, use PowerShell to add Tape as a marketplace. If `tape-local` already exists, check its source with `codex plugin marketplace list` before adding it again.
+
+~~~powershell
+codex plugin marketplace add https://github.com/tape111/Tape-Plugin.git
+codex plugin add tape@tape-local
+codex plugin list --marketplace tape-local --json
+~~~
+
+Start a new Codex chat to load Tape.
+
+**Install from a ZIP or checkout.** Install directly from this revision, or use `Tape-Plugin-0.6.1.zip`. Check its SHA-256 against the [release checksum](https://github.com/tape111/Tape-Plugin/releases/download/v0.6.1/SHA256SUMS.txt), then extract the whole archive to a permanent location. In PowerShell, open the folder containing `.agents` and `plugins`. A Git clone works too. Both include the built script.
 
 ~~~powershell
 codex plugin marketplace add (Get-Location).Path

@@ -14,7 +14,7 @@
   <a href="README.en.md" lang="en">English</a>
 </p>
 
-> **想按项目管理对话和历史？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供独立工作区、多人自由讨论和任务重试。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md) · 两个项目均需相应的 GitHub 访问权限。
+> **想按项目管理对话和历史？** [Tape Windows 客户端](https://github.com/tape111/Tape) 提供独立工作区、多人自由讨论和任务重试。[客户端手册](https://github.com/tape111/Tape/blob/main/docs/guide.md)
 
 ## 引擎适配
 
@@ -62,13 +62,15 @@
 
 ## 安装与首次使用
 
-在 Windows 上准备 Node.js 22.13+、支持插件的 Codex CLI 和至少一个已授权的引擎。核对 ZIP 的 SHA-256，完整解压到固定目录。在包含 `.agents` 和 `plugins` 的目录打开 PowerShell。
+在 Windows 上准备 Git、Node.js 22.13+、支持插件的 Codex CLI 和至少一个已授权的引擎。打开 PowerShell，直接从 GitHub 添加 Tape 插件源。
 
 ~~~powershell
-codex plugin marketplace add (Get-Location).Path
+codex plugin marketplace add https://github.com/tape111/Tape-Plugin.git
 codex plugin add tape@tape-local
 codex plugin list --marketplace tape-local --json
 ~~~
+
+已经添加过 `tape-local`？先用 `codex plugin marketplace list` 核对来源。也可[通过 ZIP 安装](docs/guide.md#在-codex-中安装)。
 
 安装或升级后，新开一个 Codex 对话。先试一次不调用模型的预检。
 
